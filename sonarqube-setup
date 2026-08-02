@@ -1,0 +1,1003 @@
+# SonarQube Setup on AWS EC2
+
+Purpose:
+This file gives clear, repeatable steps to install SonarQube Community Build on an AWS EC2 instance for Jenkins practice.
+
+Setup type:
+- EC2 server: Amazon Linux 2023
+- Runtime: Docker
+- SonarQube: Community Build
+- Database: Embedded database
+- Port: 9000
+
+Important:
+- Use Amazon Linux 2023 for this setup.
+- Do not use RHEL 9.
+- Your earlier issue happened because RHEL 9 can install podman-docker instead of real Docker, so docker.service may not exist.
+
+
+## 1. Launch EC2 Instance
+
+Go to AWS Console:
+
+```text
+EC2
+Instances
+Launch instances
+```
+
+Use these values:
+
+```text
+Name            : sonarqube-server
+AMI             : Amazon Linux 2023 AMI
+Architecture    : 64-bit x86
+Instance type   : c7i-flex.large
+Storage         : 30 GB gp3
+VPC             : Same VPC as Jenkins
+Public IP       : Enable
+```
+
+Why this size:
+
+```text
+SonarQube needs at least:
+- 2 CPU cores
+- 4 GB RAM
+- 30 GB disk
+```
+
+
+## 2. Security Group Rules
+
+Add these inbound rules.
+
+For your laptop:
+
+```text
+Type        Port    Source
+SSH         22      My IP
+Custom TCP 9000    My IP
+```
+
+Later, for Jenkins server access:
+
+```text
+Type        Port    Source
+Custom TCP 9000    Jenkins security group
+```
+
+Then launch the instance.
+
+
+## 3. Connect to EC2
+
+From your local machine:
+
+```bash
+chmod 400 your-key.pem
+ssh -i your-key.pem ec2-user@SONARQUBE_PUBLIC_IP
+```
+
+Example:
+
+```bash
+ssh -i jansi.pem ec2-user@54.123.45.67
+```
+
+
+## 4. Verify Operating System
+
+Run:
+
+```bash
+cat /etc/os-release
+```
+
+Correct output must contain:
+
+```text
+NAME="Amazon Linux"
+VERSION="2023"
+ID="amzn"
+```
+
+Do not continue if it contains:
+
+```text
+Red Hat Enterprise Linux
+ID="rhel"
+```
+
+If you launched RHEL by mistake, terminate that instance and launch a new Amazon Linux 2023 instance.
+
+
+## 5. Install Docker
+
+Run this full block on the SonarQube EC2 instance:
+
+```bash
+set -e
+
+echo "===== Checking operating system ====="
+source /etc/os-release
+
+if [ "$ID" != "amzn" ]; then
+  echo "ERROR: This is not Amazon Linux."
+  echo "Launch a new EC2 instance using Amazon Linux 2023 AMI."
+  exit 1
+fi
+
+echo "Operating system is correct: $PRETTY_NAME"
+
+echo "===== Updating packages ====="
+sudo dnf update -y
+
+echo "===== Installing Docker ====="
+sudo dnf install -y docker
+
+echo "===== Starting Docker ====="
+sudo systemctl enable --now docker
+
+echo "===== Checking Docker service ====="
+sudo systemctl status docker --no-pager
+
+echo "===== Adding ec2-user to Docker group ====="
+sudo usermod -aG docker ec2-user
+
+echo "===== Installation completed ====="
+echo "Now run: exit"
+echo "Then reconnect to the EC2 instance."
+```
+
+AWS note:
+
+```text
+Amazon Linux documents installing Docker, starting the Docker service, adding ec2-user to the Docker group, and reconnecting so the new group permission is active.
+```
+
+
+## 6. Exit and Reconnect
+
+Exit the EC2 session:
+
+```bash
+exit
+```
+
+Reconnect:
+
+```bash
+ssh -i your-key.pem ec2-user@SONARQUBE_PUBLIC_IP
+```
+
+Why reconnect:
+
+```text
+ec2-user was added to the docker group.
+The new group permission applies only after login again.
+```
+
+
+## 7. Install and Start SonarQube
+
+After reconnecting, run this full block:
+
+```bash
+set -e
+
+echo "===== Checking Docker ====="
+docker --version
+docker ps
+
+echo "===== Testing Docker ====="
+docker run --rm hello-world
+
+echo "===== Configuring Linux for SonarQube ====="
+sudo tee /etc/sysctl.d/99-sonarqube.conf > /dev/null <<'EOF'
+vm.max_map_count=524288
+fs.file-max=131072
+EOF
+
+sudo sysctl --system
+
+echo "===== Verifying kernel settings ====="
+sysctl vm.max_map_count
+sysctl fs.file-max
+
+echo "===== Creating persistent Docker volumes ====="
+docker volume create sonarqube_data
+docker volume create sonarqube_logs
+docker volume create sonarqube_extensions
+docker volume create sonarqube_temp
+
+echo "===== Downloading SonarQube Community Build ====="
+docker pull sonarqube:community
+
+echo "===== Removing any previous SonarQube container ====="
+docker rm -f sonarqube 2>/dev/null || true
+
+echo "===== Starting SonarQube ====="
+docker run -d \
+  --name sonarqube \
+  --restart unless-stopped \
+  --stop-timeout 3600 \
+  -p 9000:9000 \
+  --ulimit nofile=131072:131072 \
+  --ulimit nproc=8192:8192 \
+  -v sonarqube_data:/opt/sonarqube/data \
+  -v sonarqube_logs:/opt/sonarqube/logs \
+  -v sonarqube_extensions:/opt/sonarqube/extensions \
+  -v sonarqube_temp:/opt/sonarqube/temp \
+  sonarqube:community
+
+echo "===== Container status ====="
+docker ps
+
+echo "===== SonarQube is starting ====="
+echo "Run this command to watch logs:"
+echo "docker logs -f sonarqube"
+```
+
+SonarQube requires these host settings:
+
+```text
+vm.max_map_count >= 524288
+fs.file-max     >= 131072
+nofile          >= 131072
+nproc           >= 8192
+```
+
+
+## 8. Watch Startup Logs
+
+Run:
+
+```bash
+docker logs -f sonarqube
+```
+
+Wait until you see:
+
+```text
+SonarQube is operational
+```
+
+Then press:
+
+```text
+Ctrl+C
+```
+
+Note:
+
+```text
+Ctrl+C exits only the log view.
+It does not stop the SonarQube container.
+```
+
+
+## 9. Check SonarQube Status
+
+From the EC2 instance, run:
+
+```bash
+curl http://localhost:9000/api/system/status
+```
+
+During startup:
+
+```json
+{"status":"STARTING"}
+```
+
+When ready:
+
+```json
+{"status":"UP"}
+```
+
+Automatic status check:
+
+```bash
+for i in {1..30}; do
+  echo "Checking SonarQube status: attempt $i"
+
+  RESPONSE=$(curl -s http://localhost:9000/api/system/status || true)
+  echo "$RESPONSE"
+
+  if echo "$RESPONSE" | grep -q '"status":"UP"'; then
+    echo "SonarQube is ready."
+    break
+  fi
+
+  sleep 10
+done
+```
+
+
+## 10. Open SonarQube
+
+Open this from your local browser:
+
+```text
+http://SONARQUBE_PUBLIC_IP:9000
+```
+
+Example:
+
+```text
+http://54.123.45.67:9000
+```
+
+Default login:
+
+```text
+Username: admin
+Password: admin
+```
+
+The default administrator credentials are admin/admin.
+After first login, SonarQube asks you to change the password.
+
+Important:
+
+```text
+The embedded H2 database is acceptable for learning and testing.
+It is not suitable for production.
+```
+
+
+## 11. Generate SonarQube Token for Jenkins
+
+Inside SonarQube:
+
+```text
+Profile icon
+My Account
+Security
+Generate Tokens
+```
+
+Enter:
+
+```text
+Name: jenkins-token
+Type: User Token
+```
+
+Click:
+
+```text
+Generate
+```
+
+Important:
+
+```text
+Copy the token immediately.
+Save it securely.
+You will need it in Jenkins.
+```
+
+
+## 12. Install Jenkins SonarQube Plugin
+
+In Jenkins:
+
+```text
+Manage Jenkins
+Plugins
+Available plugins
+```
+
+Search:
+
+```text
+SonarQube Scanner for Jenkins
+```
+
+Install it and restart Jenkins if Jenkins asks for restart.
+
+
+## 13. Add SonarQube Token to Jenkins
+
+In Jenkins:
+
+```text
+Manage Jenkins
+Credentials
+System
+Global credentials
+Add Credentials
+```
+
+Enter:
+
+```text
+Kind        : Secret text
+Secret      : Paste the SonarQube token
+ID          : sonarqube-token
+Description : SonarQube authentication token
+```
+
+Click:
+
+```text
+Create
+```
+
+
+## 14. Configure SonarQube Server in Jenkins
+
+First find the SonarQube private IP:
+
+```text
+AWS Console
+EC2
+sonarqube-server
+Private IPv4 address
+```
+
+Example:
+
+```text
+172.31.30.50
+```
+
+In Jenkins:
+
+```text
+Manage Jenkins
+System
+SonarQube installations
+Add SonarQube
+```
+
+Enter:
+
+```text
+Name                        : SonarQube
+Server URL                  : http://SONARQUBE_PRIVATE_IP:9000
+Server authentication token : sonarqube-token
+```
+
+Example:
+
+```text
+http://172.31.30.50:9000
+```
+
+Click:
+
+```text
+Save
+```
+
+
+## 15. Test Jenkins to SonarQube Connectivity
+
+Add this inbound rule to the SonarQube security group:
+
+```text
+Type   : Custom TCP
+Port   : 9000
+Source : Jenkins security group
+```
+
+SSH into the Jenkins server and run:
+
+```bash
+curl http://SONARQUBE_PRIVATE_IP:9000/api/system/status
+```
+
+Example:
+
+```bash
+curl http://172.31.30.50:9000/api/system/status
+```
+
+Expected:
+
+```json
+{"status":"UP"}
+```
+
+
+## 16. Configure SonarScanner in Jenkins
+
+In Jenkins:
+
+```text
+Manage Jenkins
+Tools
+SonarQube Scanner installations
+Add SonarQube Scanner
+```
+
+Configure:
+
+```text
+Name                  : SonarScanner
+Install automatically : Checked
+```
+
+Click:
+
+```text
+Save
+```
+
+Remember these exact names:
+
+```text
+SonarQube
+SonarScanner
+```
+
+They must match the Jenkinsfile.
+
+
+## 17. Configure SonarQube Webhook
+
+The webhook is required when the Jenkins pipeline uses:
+
+```groovy
+waitForQualityGate()
+```
+
+Add this inbound rule to the Jenkins security group:
+
+```text
+Type   : Custom TCP
+Port   : 8080
+Source : SonarQube security group
+```
+
+Inside SonarQube:
+
+```text
+Administration
+Configuration
+Webhooks
+Create
+```
+
+Enter:
+
+```text
+Name: Jenkins
+URL : http://JENKINS_PRIVATE_IP:8080/sonarqube-webhook/
+```
+
+Example:
+
+```text
+http://172.31.20.40:8080/sonarqube-webhook/
+```
+
+Important:
+
+```text
+Keep the final / at the end of the webhook URL.
+```
+
+
+## 18. Add Project Configuration
+
+Create this file in the root of your Git repository:
+
+```text
+sonar-project.properties
+```
+
+Paste:
+
+```properties
+sonar.projectKey=jenkins-demo
+sonar.projectName=Jenkins Demo
+sonar.projectVersion=1.0
+
+sonar.sources=.
+sonar.sourceEncoding=UTF-8
+
+sonar.exclusions=**/node_modules/**,**/target/**,**/build/**,**/.git/**,**/vendor/**
+```
+
+Commit it:
+
+```bash
+git add sonar-project.properties
+git commit -m "Add SonarQube configuration"
+git push
+```
+
+
+## 19. Jenkins Pipeline
+
+Use this Jenkinsfile:
+
+```groovy
+pipeline {
+    agent any
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                script {
+                    def scannerHome = tool 'SonarScanner'
+
+                    withSonarQubeEnv('SonarQube') {
+                        sh """
+                            ${scannerHome}/bin/sonar-scanner
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+    }
+}
+```
+
+The names must match exactly.
+
+This Jenkinsfile line:
+
+```groovy
+tool 'SonarScanner'
+```
+
+Must match:
+
+```text
+Manage Jenkins
+Tools
+SonarScanner
+```
+
+This Jenkinsfile line:
+
+```groovy
+withSonarQubeEnv('SonarQube')
+```
+
+Must match:
+
+```text
+Manage Jenkins
+System
+SonarQube
+```
+
+
+## 20. Daily Management Commands
+
+Check running container:
+
+```bash
+docker ps
+```
+
+Check stopped containers:
+
+```bash
+docker ps -a
+```
+
+Check logs:
+
+```bash
+docker logs -f sonarqube
+```
+
+View last 200 log lines:
+
+```bash
+docker logs --tail 200 sonarqube
+```
+
+Restart SonarQube:
+
+```bash
+docker restart sonarqube
+```
+
+Stop SonarQube:
+
+```bash
+docker stop sonarqube
+```
+
+Start SonarQube:
+
+```bash
+docker start sonarqube
+```
+
+Remove container:
+
+```bash
+docker rm -f sonarqube
+```
+
+Check application status:
+
+```bash
+curl http://localhost:9000/api/system/status
+```
+
+Check memory:
+
+```bash
+free -h
+docker stats --no-stream
+```
+
+Check disk:
+
+```bash
+df -h
+docker system df
+```
+
+Important:
+
+```text
+Removing the container does not delete the persistent Docker volumes.
+```
+
+
+## 21. Stop EC2 After Practice
+
+To avoid using AWS credits unnecessarily:
+
+```text
+AWS Console
+EC2
+Instances
+Select sonarqube-server
+Instance state
+Stop instance
+```
+
+When the instance starts again, Docker and the SonarQube container should start automatically because the container was created with:
+
+```bash
+--restart unless-stopped
+```
+
+
+## 22. Troubleshooting
+
+Docker service check:
+
+```bash
+sudo systemctl status docker --no-pager
+```
+
+Port 9000 local check:
+
+```bash
+curl http://localhost:9000
+```
+
+SonarQube API status:
+
+```bash
+curl http://localhost:9000/api/system/status
+```
+
+Kernel settings check:
+
+```bash
+sysctl vm.max_map_count
+sysctl fs.file-max
+```
+
+Expected values:
+
+```text
+vm.max_map_count = 524288
+fs.file-max = 131072
+```
+
+If browser access fails:
+
+```text
+1. Check container is running:
+   docker ps
+
+2. Check EC2 security group:
+   Port 9000 must allow your IP.
+
+3. Check URL:
+   Use http, not https.
+
+4. Check SonarQube logs:
+   docker logs -f sonarqube
+```
+
+
+## 23. If Jenkins Token Dropdown Shows Only None
+
+Problem:
+
+```text
+After adding the token in global credentials, the SonarQube token dropdown still shows only:
+- none -
+```
+
+Reason:
+
+```text
+Jenkins cannot find an eligible Secret text credential in the correct credentials store.
+```
+
+Fastest fix:
+
+```text
+On the same SonarQube configuration screen:
+
+1. Click + Add beside the dropdown.
+2. Select Jenkins.
+3. Enter the credential details.
+4. Click Add.
+5. Open the Server authentication token dropdown again.
+6. Select sonarqube-token.
+```
+
+Credential values:
+
+```text
+Kind        : Secret text
+Scope       : Global
+Secret      : Paste the SonarQube token
+ID          : sonarqube-token
+Description : SonarQube authentication token
+```
+
+Correct credential path:
+
+```text
+Jenkins Dashboard
+Manage Jenkins
+Credentials
+System
+Global credentials (unrestricted)
+Add Credentials
+```
+
+Be careful:
+
+```text
+The credential must be under:
+
+System
+Global credentials (unrestricted)
+
+It must not be under:
+
+Your username / User credentials
+A job
+A folder
+System scope
+```
+
+Correct credential type:
+
+```text
+Kind        : Secret text
+Scope       : Global
+Secret      : SonarQube-generated token
+ID          : sonarqube-token
+Description : SonarQube token
+```
+
+These credential types will not appear in the SonarQube token dropdown:
+
+```text
+Username with password
+SSH Username with private key
+Secret file
+Certificate
+```
+
+The SonarQube field accepts a token stored as Secret text.
+
+Check required plugins:
+
+```text
+Manage Jenkins
+Plugins
+Installed plugins
+```
+
+Verify these are installed and enabled:
+
+```text
+SonarQube Scanner for Jenkins
+Credentials
+Plain Credentials
+Credentials Binding
+```
+
+Note:
+
+```text
+The Plain Credentials plugin provides the Secret text credential type.
+```
+
+If a plugin was recently installed or updated:
+
+```text
+Manage Jenkins
+Restart Jenkins when installation is complete
+```
+
+Or restart Jenkins from the server:
+
+```bash
+sudo systemctl restart jenkins
+```
+
+Wait approximately one minute and reopen Jenkins.
+
+Reload the configuration page:
+
+```text
+1. Click Save on the Jenkins System page.
+2. Open Manage Jenkins -> System again.
+3. Press Ctrl + Shift + R.
+4. Open the token dropdown.
+```
+
+It should display:
+
+```text
+sonarqube-token (SonarQube authentication token)
+```
+
+Then select it and click Save.
+
+Correct final configuration:
+
+```text
+Name                        : SonarQube
+Server URL                  : http://SONARQUBE_PRIVATE_IP:9000
+Server authentication token : sonarqube-token
+```
+
+
+## 24. Final Verification Checklist
+
+Before connecting Jenkins, confirm:
+
+```text
+[ ] EC2 is Amazon Linux 2023
+[ ] Docker service is running
+[ ] sonarqube container is running
+[ ] Port 9000 is open from your IP
+[ ] http://SONARQUBE_PUBLIC_IP:9000 opens in browser
+[ ] /api/system/status returns {"status":"UP"}
+[ ] Jenkins can reach http://SONARQUBE_PRIVATE_IP:9000/api/system/status
+[ ] Jenkins has SonarQube Scanner for Jenkins plugin installed
+[ ] Jenkins has sonarqube-token as Secret text under Global credentials
+[ ] Jenkins SonarQube server name is SonarQube
+[ ] Jenkins scanner tool name is SonarScanner
+[ ] SonarQube webhook points to http://JENKINS_PRIVATE_IP:8080/sonarqube-webhook/
+[ ] sonar-project.properties exists in the Git repository root
+```
