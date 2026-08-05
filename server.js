@@ -169,7 +169,11 @@ function mongoLoop() {
 
 mongoLoop();
 
-// ✅ Export app for tests
-//module.exports = app;
+if (require.main === module) {
+  const port = process.env.CATALOGUE_SERVER_PORT || process.env.PORT || '8080';
+  app.listen(port, () => {
+    logger.info('Started on port', port);
+  });
+}
 
 module.exports = { app, setMongoConnected: (val) => { mongoConnected = val; } };

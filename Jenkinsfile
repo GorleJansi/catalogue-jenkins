@@ -21,29 +21,23 @@ pipeline {
     stages {
         stage('Read Version') {
             steps {
-                dir('catalogue') {
-                    script {
-                        def packageJSON = readJSON file: 'package.json'
-                        env.APP_VERSION = packageJSON.version
-                        echo "app version: ${env.APP_VERSION}"
-                    }
+                script {
+                    def packageJSON = readJSON file: 'package.json'
+                    env.APP_VERSION = packageJSON.version
+                    echo "app version: ${env.APP_VERSION}"
                 }
             }
         }
 
         stage('Install Dependencies') {
             steps {
-                dir('catalogue') {
-                    sh 'npm install --include=dev'
-                }
+                sh 'npm install --include=dev'
             }
         }
 
         stage('Unit Test') {
             steps {
-                dir('catalogue') {
-                    sh 'npm test'
-                }
+                sh 'npm test'
             }
         }
 
@@ -52,10 +46,8 @@ pipeline {
                 SCANNER_HOME = tool 'sonar-8.0'
             }
             steps {
-                dir('catalogue') {
-                    withSonarQubeEnv('sonar-server') {
-                        sh "${SCANNER_HOME}/bin/sonar-scanner"
-                    }
+                withSonarQubeEnv('sonar-server') {
+                    sh "${SCANNER_HOME}/bin/sonar-scanner"
                 }
             }
         }

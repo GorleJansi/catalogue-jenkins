@@ -6,11 +6,11 @@ This is a Node.js product catalogue REST API used for Jenkins pipeline, Jest cov
 
 | File or directory | What it does |
 | --- | --- |
-| `__mocks__/` | Stores fake test data used by Jest tests. This keeps tests independent from the real data file. |
-| `__mocks__/products.js` | Provides sample product objects for `server.test.js`. |
-| `db/` | Stores local application data for the catalogue service. |
-| `db/products.json` | Contains the product list returned by the API when the service runs normally. |
-| `Dockerfile` | Builds a Docker image for the Node.js catalogue service. It installs production dependencies and starts `index.js`. |
+| `__mocks__/` | Stores fake MongoDB test data used by Jest tests. This keeps tests independent from a real MongoDB server. |
+| `__mocks__/mongodb.js.js` | Mocks the MongoDB client calls used by `server.test.js`. |
+| `db/` | Stores sample product data for local practice or seed/reference data. |
+| `db/products.json` | Contains sample product records for catalogue practice. |
+| `Dockerfile` | Builds a Docker image for the Node.js catalogue service. It installs dependencies and starts `server.js`. |
 | `Jenkinsfile` | Defines the Jenkins CI pipeline. It reads the application version, installs dependencies, runs unit tests, sends analysis to SonarQube, checks the Quality Gate, and cleans the workspace. |
 | `index.js` | Application entry point. It starts the HTTP server using the application exported from `server.js`. |
 | `jest.config.js` | Jest test configuration. It sets the Node.js test environment and enables coverage collection. |
@@ -186,7 +186,7 @@ Before running this pipeline, configure these in Jenkins:
 
 ```bash
 npm install --include=dev
-node index.js
+node server.js
 ```
 
 By default, the service expects MongoDB at:

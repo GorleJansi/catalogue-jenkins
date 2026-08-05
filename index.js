@@ -1,4 +1,4 @@
-const app = require('./server');
+const { app } = require('./server');
 const pino = require('pino');
 
 const logger = pino({
