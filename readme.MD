@@ -22,6 +22,8 @@ This is a Node.js product catalogue REST API used for Jenkins pipeline, Jest cov
 
 ## Jenkins Pipeline Workflow
 
+GitHub sends push events to Jenkins through `/github-webhook/`. Jenkins schedules this job when the push contains a new file change on the configured `main` branch.
+
 The pipeline runs in this order:
 
 1. Jenkins allocates the agent
