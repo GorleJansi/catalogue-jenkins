@@ -1,10 +1,18 @@
-const instana = require('@instana/collector');
-// init tracing
-instana({
-  tracing: { enabled: true }
-});
+const isTest = process.env.NODE_ENV === 'test';
+let instana = {
+  currentSpan: () => ({
+    annotate: () => {}
+  })
+};
 
-const { MongoClient, ObjectId } = require('mongodb');
+if (!isTest) {
+  instana = require('@instana/collector');
+  instana({
+    tracing: { enabled: true }
+  });
+}
+
+const { MongoClient } = require('mongodb');
 const bodyParser = require('body-parser');
 const express = require('express');
 const pino = require('pino');
@@ -40,8 +48,10 @@ app.use((req, res, next) => {
     "us-east1",
     "us-west1"
   ];
-  let span = instana.currentSpan();
-  span.annotate('custom.sdk.tags.datacenter', dcs[Math.floor(Math.random() * dcs.length)]);
+  const span = instana.currentSpan && instana.currentSpan();
+  if (span && span.annotate) {
+    span.annotate('custom.sdk.tags.datacenter', dcs[Math.floor(Math.random() * dcs.length)]);
+  }
   next();
 });
 
@@ -167,7 +177,9 @@ function mongoLoop() {
   });
 }
 
-mongoLoop();
+if (!isTest) {
+  mongoLoop();
+}
 
 if (require.main === module) {
   const port = process.env.CATALOGUE_SERVER_PORT || process.env.PORT || '8080';
@@ -176,4 +188,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, setMongoConnected: (val) => { mongoConnected = val; } };
+module.exports = {
+  app,
+  setMongoConnected: (val) => {
+    mongoConnected = val;
+  },
+  setCollection: (mockCollection) => {
+    collection = mockCollection;
+    mongoConnected = Boolean(mockCollection);
+  }
+};

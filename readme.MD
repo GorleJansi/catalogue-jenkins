@@ -6,8 +6,8 @@ This is a Node.js product catalogue REST API used for Jenkins pipeline, Jest cov
 
 | File or directory | What it does |
 | --- | --- |
-| `__mocks__/` | Stores fake MongoDB test data used by Jest tests. This keeps tests independent from a real MongoDB server. |
-| `__mocks__/mongodb.js.js` | Mocks the MongoDB client calls used by `server.test.js`. |
+| `__mocks__/` | Stores optional fake MongoDB test helpers. The current tests inject a mock collection directly, so they do not need a real MongoDB server. |
+| `__mocks__/mongodb.js.js` | Example MongoDB client mock kept for practice/reference. |
 | `db/` | Stores sample product data for local practice or seed/reference data. |
 | `db/products.json` | Contains sample product records for catalogue practice. |
 | `Dockerfile` | Builds a Docker image for the Node.js catalogue service. It installs dependencies and starts `server.js`. |
