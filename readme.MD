@@ -11,7 +11,7 @@ This is a Node.js product catalogue REST API used for Jenkins pipeline, Jest cov
 | `db/` | Stores sample product data for local practice or seed/reference data. |
 | `db/products.json` | Contains sample product records for catalogue practice. |
 | `Dockerfile` | Builds a Docker image for the Node.js catalogue service. It installs dependencies and starts `server.js`. |
-| `Jenkinsfile` | Defines the Jenkins CI pipeline. It reads the application version, installs dependencies, runs unit tests, sends analysis to SonarQube, checks the Quality Gate, and cleans the workspace. |
+| `Jenkinsfile` | Defines the Jenkins CI pipeline. It reads the application version, installs dependencies, runs unit tests, sends analysis to SonarQube with the npm SonarScanner, checks the Quality Gate, and cleans the workspace. |
 | `index.js` | Application entry point. It starts the HTTP server using the application exported from `server.js`. |
 | `jest.config.js` | Jest test configuration. It sets the Node.js test environment and enables coverage collection. |
 | `package.json` | Node.js project metadata. It defines dependencies, dev dependencies, and commands like `npm test` and `npm run coverage`. |
@@ -108,18 +108,12 @@ Jest runs the test cases and creates a coverage report under `coverage/`.
 7. Sonar Scan
 
 ```groovy
-SCANNER_HOME = tool 'sonar-8.0'
-```
-
-Jenkins gets the SonarScanner installation path from the configured Jenkins tool named `sonar-8.0`.
-
-```groovy
 withSonarQubeEnv('sonar-server') {
-    sh "${SCANNER_HOME}/bin/sonar-scanner"
+    sh './node_modules/.bin/sonar-scanner'
 }
 ```
 
-Jenkins loads the SonarQube server URL and token from the configured SonarQube server named `sonar-server`, then runs the scanner.
+Jenkins loads the SonarQube server URL and token from the configured SonarQube server named `sonar-server`, then runs the scanner installed by `npm install`.
 
 The scanner reads:
 
@@ -163,7 +157,6 @@ Before running this pipeline, configure these in Jenkins:
 | Node.js and npm on `AGENT-1` | Required for `npm install` and `npm test`. |
 | Pipeline Utility Steps plugin | Required for `readJSON`. |
 | SonarQube Scanner plugin | Required for `withSonarQubeEnv` and `waitForQualityGate`. |
-| SonarScanner tool named `sonar-8.0` | Required by `SCANNER_HOME = tool 'sonar-8.0'`. |
 | SonarQube server named `sonar-server` | Required by `withSonarQubeEnv('sonar-server')`. |
 | Workspace Cleanup plugin | Required for `cleanWs()`. |
 | SonarQube webhook to Jenkins | Required for Quality Gate callback. Use `http://<jenkins-url>/sonarqube-webhook/`. |
@@ -229,48 +222,28 @@ docker build -t catalogue:local .
 docker run --rm -p 8080:8080 catalogue:local
 ```
 
-## SonarScanner Tool In Jenkins
+## SonarScanner In This Pipeline
 
-When a Jenkinsfile uses:
+This pipeline does not require a Jenkins global tool named `sonar-8.0`.
+
+The scanner is installed as a development dependency from `package.json`:
+
+```json
+"sonar-scanner": "^3.1.0"
+```
+
+After `npm install --include=dev`, the scanner binary is available at:
+
+```text
+./node_modules/.bin/sonar-scanner
+```
+
+The Jenkinsfile runs it inside:
 
 ```groovy
-SCANNER_HOME = tool 'sonar-8.0'
+withSonarQubeEnv('sonar-server') {
+    sh './node_modules/.bin/sonar-scanner'
+}
 ```
 
-`sonar-8.0` must be configured in Jenkins:
-
-```text
-Manage Jenkins -> Tools -> SonarQube Scanner installations
-```
-
-Example:
-
-```text
-Name: sonar-8.0
-Install automatically: enabled
-Version: select the SonarScanner version
-```
-
-This Jenkins tool entry stores the SonarScanner installation path in `SCANNER_HOME`.
-
-Example path:
-
-```text
-/var/lib/jenkins/tools/hudson.plugins.sonar.SonarRunnerInstallation/sonar-8.0
-```
-
-Then the pipeline can run:
-
-```groovy
-sh "${SCANNER_HOME}/bin/sonar-scanner"
-```
-
-Why this is needed:
-
-- Jenkins stores the tool configuration.
-- The Jenkins agent runs the build.
-- The scanner binary must be available on the agent during the build.
-- If `Install automatically` is enabled, Jenkins downloads and prepares the scanner for that agent.
-- If `Install automatically` is disabled, install SonarScanner manually on the agent and configure that path in Jenkins.
-
-For practice, enable `Install automatically`. In production, many teams build a custom Jenkins agent image that already includes `node`, `npm`, `sonar-scanner`, and image-build tools such as Kaniko or BuildKit.
+`withSonarQubeEnv('sonar-server')` still requires the SonarQube server to be configured in Jenkins. It provides the SonarQube URL and token to the scanner.

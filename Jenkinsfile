@@ -23,7 +23,7 @@ pipeline {
             steps {
                 script {
                     def packageJSON = readJSON file: 'package.json'
-                    env.APP_VERSION = packageJSON.version
+                    env.APP_VERSION = packageJSON['version']
                     echo "app version: ${env.APP_VERSION}"
                 }
             }
@@ -42,12 +42,9 @@ pipeline {
         }
 
         stage('Sonar Scan') {
-            environment {
-                SCANNER_HOME = tool 'sonar-8.0'
-            }
             steps {
                 withSonarQubeEnv('sonar-server') {
-                    sh "${SCANNER_HOME}/bin/sonar-scanner"
+                    sh './node_modules/.bin/sonar-scanner'
                 }
             }
         }
