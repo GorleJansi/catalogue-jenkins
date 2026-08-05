@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "name": "Stan Smith Shoes",
+    "brand": "Adidas",
+    "category": "shoes",
+    "price": 89.99,
+    "inStock": true
+  },
+  {
+    "id": 2,
+    "name": "Classic Backpack",
+    "brand": "RoboShop",
+    "category": "bags",
+    "price": 39.5,
+    "inStock": true
+  },
+  {
+    "id": 3,
+    "name": "Cotton T-Shirt",
+    "brand": "RoboShop",
+    "category": "clothing",
+    "price": 19.99,
+    "inStock": false
+  }
+]

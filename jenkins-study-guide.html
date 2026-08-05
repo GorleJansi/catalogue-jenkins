@@ -1,0 +1,3609 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Jenkins Study Guide</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 16mm;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color: #1f2933;
+  line-height: 1.48;
+  font-size: 11.5pt;
+}
+h1, h2, h3, h4 {
+  color: #111827;
+  line-height: 1.25;
+  margin-top: 1.2em;
+  margin-bottom: 0.45em;
+}
+h1 {
+  font-size: 24pt;
+  border-bottom: 2px solid #d7dee8;
+  padding-bottom: 6px;
+}
+h1.file-title {
+  font-size: 20pt;
+  color: #0f4c81;
+  border-bottom: 3px solid #0f4c81;
+  margin-top: 0;
+}
+h2 { font-size: 17pt; }
+h3 { font-size: 13.5pt; }
+p { margin: 0.5em 0; }
+ul, ol { margin-top: 0.35em; }
+li { margin: 0.2em 0; }
+pre {
+  background: #f4f6f8;
+  border: 1px solid #d7dee8;
+  border-radius: 6px;
+  padding: 10px 12px;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  page-break-inside: avoid;
+}
+code {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 9.5pt;
+}
+p code, li code {
+  background: #eef2f7;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 16px;
+  font-size: 9.5pt;
+}
+th, td {
+  border: 1px solid #c9d3df;
+  padding: 6px 8px;
+  vertical-align: top;
+}
+th { background: #eef3f8; }
+.chapter {
+  page-break-before: always;
+}
+.title-page {
+  page-break-after: always;
+}
+.title-page h1 {
+  font-size: 30pt;
+  border-bottom: none;
+  margin-top: 60mm;
+}
+.source-list {
+  columns: 2;
+  font-size: 9.5pt;
+}
+</style>
+</head>
+<body>
+<section class="title-page">
+<h1>Jenkins Study Guide</h1>
+<p>Generated from all Markdown files in PROJECT-JENKINS.</p>
+<p>Date: 2026-08-04</p>
+<h2>Included Files</h2>
+<ol class="source-list">
+<li>learn/01-jenkins-setup.md</li>
+<li>learn/02-sonarqube-setup.md</li>
+<li>learn/04-JenkinsFile.md</li>
+<li>learn/05-job.md</li>
+<li>learn/06-agent.md</li>
+<li>learn/07-plugin.md</li>
+<li>learn/08-example.md</li>
+<li>learn/09-environment_variable.md</li>
+<li>learn/10-parameter.md</li>
+<li>learn/11-JENKINSHOME.md</li>
+<li>learn/12-REAL-example.md</li>
+<li>learn/13-withCredentials.md</li>
+<li>learn/14-tools-ui.md</li>
+<li>roboshop-JenkinsFile.md</li>
+</ol>
+</section>
+<section class="chapter"><h1 class="file-title">learn/01-jenkins-setup.md</h1>
+<h1 id="jenkins-setup-readme">Jenkins Setup README</h1>
+<p>This README is for setting up a Jenkins controller and agent on AWS EC2, then preparing Jenkins UI for pipeline work and SonarQube integration.</p>
+<h2 id="goal">Goal</h2>
+<p>By the end, you will have:</p>
+<ul>
+<li>Jenkins controller installed and reachable on port <code>8080</code></li>
+<li>Jenkins agent prepared with Java</li>
+<li>Jenkins UI configured with plugins, credentials, tools, system settings, and nodes</li>
+<li>Jenkins ready to run a pipeline with SonarQube analysis</li>
+</ul>
+<h2 id="important-names">Important Names</h2>
+<p>Use these exact names where mentioned. Jenkinsfile values must match Jenkins UI values.</p>
+<table>
+<thead><tr>
+<th>Item</th>
+<th>Exact name</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>SonarQube server in Jenkins System</td>
+<td><code>SonarQube</code></td>
+</tr>
+<tr>
+<td>SonarScanner tool in Jenkins Tools</td>
+<td><code>SonarScanner</code></td>
+</tr>
+<tr>
+<td>SonarQube token credential ID</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+<tr>
+<td>Agent SSH credential ID</td>
+<td><code>jenkins-agent-ssh</code></td>
+</tr>
+</tbody></table>
+<h2 id="jenkins-ui-map">Jenkins UI Map</h2>
+<p>Most Jenkins configuration happens under <code>Manage Jenkins</code>.</p>
+<table>
+<thead><tr>
+<th>Jenkins UI area</th>
+<th>What we do there</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>Plugins</code></td>
+<td>Install Jenkins features such as Pipeline, Git, SSH agent, and SonarQube Scanner</td>
+</tr>
+<tr>
+<td><code>Credentials</code></td>
+<td>Store SSH keys, Git tokens, and SonarQube token securely</td>
+</tr>
+<tr>
+<td><code>System</code></td>
+<td>Configure Jenkins URL and SonarQube server URL</td>
+</tr>
+<tr>
+<td><code>Tools</code></td>
+<td>Configure Java, Git, Maven, and SonarScanner tools</td>
+</tr>
+<tr>
+<td><code>Nodes</code></td>
+<td>Add Jenkins agent server</td>
+</tr>
+<tr>
+<td><code>Pipeline job</code></td>
+<td>Connect Git repository and run Jenkinsfile</td>
+</tr>
+</tbody></table>
+<h2 id="1-launch-jenkins-controller-ec2">1. Launch Jenkins Controller EC2</h2>
+<p>What we are doing:</p>
+<p>Creating the main Jenkins server. This server hosts the Jenkins UI and controls pipeline execution.</p>
+<p>Recommended EC2 values:</p>
+<table>
+<thead><tr>
+<th>Setting</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>jenkins-controller</code></td>
+</tr>
+<tr>
+<td>AMI</td>
+<td>RHEL 9 or Amazon Linux 2023</td>
+</tr>
+<tr>
+<td>Instance type</td>
+<td><code>t3.medium</code> or larger</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td><code>30 GB gp3</code> or larger</td>
+</tr>
+<tr>
+<td>VPC</td>
+<td>Same VPC as agents and SonarQube</td>
+</tr>
+<tr>
+<td>Public IP</td>
+<td>Enable</td>
+</tr>
+</tbody></table>
+<p>Security group inbound rules:</p>
+<table>
+<thead><tr>
+<th>Type</th>
+<th>Port</th>
+<th>Source</th>
+<th>Why</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>SSH</td>
+<td><code>22</code></td>
+<td>My IP</td>
+<td>SSH login</td>
+</tr>
+<tr>
+<td>Custom TCP</td>
+<td><code>8080</code></td>
+<td>My IP</td>
+<td>Open Jenkins UI from browser</td>
+</tr>
+<tr>
+<td>Custom TCP</td>
+<td><code>8080</code></td>
+<td>SonarQube security group</td>
+<td>Required later for SonarQube webhook</td>
+</tr>
+</tbody></table>
+<h2 id="2-connect-to-jenkins-controller">2. Connect to Jenkins Controller</h2>
+<p>From your local machine:</p>
+<pre><code class="language-bash">chmod 400 your-key.pem
+ssh -i your-key.pem ec2-user@JENKINS_PUBLIC_IP</code></pre>
+<p>Example:</p>
+<pre><code class="language-bash">ssh -i jansi.pem ec2-user@54.123.45.67</code></pre>
+<h2 id="3-partition-the-disk">3. Partition the Disk</h2>
+<p>What we are doing:</p>
+<p>Expanding disk space for Jenkins logs, jobs, plugins, workspaces, and home directory.</p>
+<p>Run only if your EC2 disk layout uses these logical volumes:</p>
+<pre><code class="language-bash">sudo growpart /dev/nvme0n1 4
+
+sudo lvextend -L +10G /dev/mapper/RootVG-varVol
+sudo lvextend -L +10G /dev/mapper/RootVG-rootVol
+sudo lvextend -l +100%FREE /dev/mapper/RootVG-homeVol
+
+sudo xfs_growfs /
+sudo xfs_growfs /var
+sudo xfs_growfs /home</code></pre>
+<p>Verify disk:</p>
+<pre><code class="language-bash">df -h</code></pre>
+<h2 id="4-install-jenkins-on-controller">4. Install Jenkins on Controller</h2>
+<p>What we are doing:</p>
+<p>Installing Java 21, adding the Jenkins repository, installing Jenkins, and starting the Jenkins service.</p>
+<p>Run on Jenkins controller:</p>
+<pre><code class="language-bash">sudo rm -f /etc/yum.repos.d/jenkins.repo
+
+sudo curl -fsSL \
+  https://pkg.jenkins.io/rpm-stable/jenkins.repo \
+  -o /etc/yum.repos.d/jenkins.repo
+
+cat /etc/yum.repos.d/jenkins.repo
+
+sudo rpm --import \
+  https://pkg.jenkins.io/rpm-stable/jenkins.io-2026.key
+
+sudo dnf clean all
+sudo dnf makecache --refresh
+sudo dnf repolist | grep -i jenkins
+
+sudo dnf install -y fontconfig java-21-openjdk
+java --version
+
+sudo dnf install -y jenkins
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now jenkins
+sudo systemctl status jenkins --no-pager</code></pre>
+<h2 id="5-open-jenkins-ui">5. Open Jenkins UI</h2>
+<p>Open from your browser:</p>
+<pre><code class="language-text">http://JENKINS_PUBLIC_IP:8080</code></pre>
+<p>If the browser does not open:</p>
+<pre><code class="language-bash">sudo systemctl status jenkins --no-pager
+sudo ss -lntp | grep 8080</code></pre>
+<p>Also confirm the EC2 security group allows port <code>8080</code> from your IP.</p>
+<h2 id="6-unlock-jenkins">6. Unlock Jenkins</h2>
+<p>What we are doing:</p>
+<p>Getting the first admin password created by Jenkins during installation.</p>
+<p>Run on Jenkins controller:</p>
+<pre><code class="language-bash">sudo cat /var/lib/jenkins/secrets/initialAdminPassword</code></pre>
+<p>Paste the password in Jenkins UI.</p>
+<p>Then:</p>
+<pre><code class="language-text">Install suggested plugins
+Create first admin user
+Save and continue
+Start using Jenkins</code></pre>
+<h2 id="7-jenkins-ui-plugins">7. Jenkins UI: Plugins</h2>
+<p>Path:</p>
+<pre><code class="language-text">Manage Jenkins
+Plugins
+Available plugins</code></pre>
+<p>What we are doing:</p>
+<p>Installing the Jenkins features needed for Git checkout, pipeline execution, SSH agents, credentials, and SonarQube.</p>
+<p>Install or verify these plugins:</p>
+<table>
+<thead><tr>
+<th>Plugin</th>
+<th>Why it is needed</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>Git</code></td>
+<td>Checkout source code from Git repositories</td>
+</tr>
+<tr>
+<td><code>Pipeline</code></td>
+<td>Run Jenkinsfile pipelines</td>
+</tr>
+<tr>
+<td><code>Credentials</code></td>
+<td>Store secrets safely in Jenkins</td>
+</tr>
+<tr>
+<td><code>Credentials Binding</code></td>
+<td>Inject credentials into pipelines</td>
+</tr>
+<tr>
+<td><code>Plain Credentials</code></td>
+<td>Provides <code>Secret text</code> credential type</td>
+</tr>
+<tr>
+<td><code>SSH Build Agents</code></td>
+<td>Connect Jenkins controller to agent using SSH</td>
+</tr>
+<tr>
+<td><code>SonarQube Scanner for Jenkins</code></td>
+<td>Run SonarQube analysis from Jenkins</td>
+</tr>
+<tr>
+<td><code>Maven Integration</code></td>
+<td>Needed only if your project uses Maven jobs</td>
+</tr>
+</tbody></table>
+<p>After installing plugins:</p>
+<pre><code class="language-text">Restart Jenkins if Jenkins asks for restart.</code></pre>
+<p>Server restart command:</p>
+<pre><code class="language-bash">sudo systemctl restart jenkins</code></pre>
+<h2 id="8-jenkins-ui-credentials">8. Jenkins UI: Credentials</h2>
+<p>Path:</p>
+<pre><code class="language-text">Manage Jenkins
+Credentials
+System
+Global credentials (unrestricted)
+Add Credentials</code></pre>
+<p>What we are doing:</p>
+<p>Saving secrets in Jenkins so jobs and nodes can use them without hardcoding passwords or tokens.</p>
+<h3 id="8-1-agent-ssh-credential">8.1 Agent SSH Credential</h3>
+<p>Use this when Jenkins controller connects to an EC2 agent through SSH.</p>
+<p>Credential values:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Kind</td>
+<td><code>SSH Username with private key</code></td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><code>Global</code></td>
+</tr>
+<tr>
+<td>ID</td>
+<td><code>jenkins-agent-ssh</code></td>
+</tr>
+<tr>
+<td>Description</td>
+<td><code>SSH key for Jenkins agent</code></td>
+</tr>
+<tr>
+<td>Username</td>
+<td><code>ec2-user</code></td>
+</tr>
+<tr>
+<td>Private Key</td>
+<td>Paste private key or use key file method</td>
+</tr>
+</tbody></table>
+<h3 id="8-2-git-credential">8.2 Git Credential</h3>
+<p>Use this if Jenkins must pull from a private Git repository.</p>
+<p>Common option:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Kind</td>
+<td><code>Username with password</code></td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><code>Global</code></td>
+</tr>
+<tr>
+<td>Username</td>
+<td>Git username</td>
+</tr>
+<tr>
+<td>Password</td>
+<td>Git token</td>
+</tr>
+<tr>
+<td>ID</td>
+<td><code>git-token</code></td>
+</tr>
+<tr>
+<td>Description</td>
+<td><code>Git repository token</code></td>
+</tr>
+</tbody></table>
+<h3 id="8-3-sonarqube-token-credential">8.3 SonarQube Token Credential</h3>
+<p>Use this after generating a token from SonarQube.</p>
+<p>Credential values:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Kind</td>
+<td><code>Secret text</code></td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><code>Global</code></td>
+</tr>
+<tr>
+<td>Secret</td>
+<td>Paste SonarQube token</td>
+</tr>
+<tr>
+<td>ID</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+<tr>
+<td>Description</td>
+<td><code>SonarQube authentication token</code></td>
+</tr>
+</tbody></table>
+<p>Important:</p>
+<p>The SonarQube server token dropdown accepts <code>Secret text</code>. It will not show SSH keys, username/password credentials, secret files, or certificates.</p>
+<h2 id="9-launch-jenkins-agent-ec2">9. Launch Jenkins Agent EC2</h2>
+<p>What we are doing:</p>
+<p>Creating a separate build server. Jenkins controller will send jobs to this agent.</p>
+<p>Recommended EC2 values:</p>
+<table>
+<thead><tr>
+<th>Setting</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>jenkins-agent</code></td>
+</tr>
+<tr>
+<td>AMI</td>
+<td>Same OS family as controller</td>
+</tr>
+<tr>
+<td>Instance type</td>
+<td><code>t3.medium</code> or larger</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td><code>20 GB gp3</code> or larger</td>
+</tr>
+<tr>
+<td>VPC</td>
+<td>Same VPC as Jenkins controller</td>
+</tr>
+<tr>
+<td>Public IP</td>
+<td>Optional</td>
+</tr>
+</tbody></table>
+<p>Agent security group inbound rule:</p>
+<table>
+<thead><tr>
+<th>Type</th>
+<th>Port</th>
+<th>Source</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>SSH</td>
+<td><code>22</code></td>
+<td>Jenkins controller security group</td>
+</tr>
+</tbody></table>
+<h2 id="10-install-java-on-jenkins-agent">10. Install Java on Jenkins Agent</h2>
+<p>Run on the agent server:</p>
+<pre><code class="language-bash">sudo dnf install -y fontconfig java-21-openjdk
+java --version
+mkdir -p /home/ec2-user/jenkins-agent</code></pre>
+<p>Why:</p>
+<p>Jenkins remoting requires Java on the agent.</p>
+<h2 id="11-jenkins-ui-add-agent-node">11. Jenkins UI: Add Agent Node</h2>
+<p>Path:</p>
+<pre><code class="language-text">Manage Jenkins
+Nodes
+New Node</code></pre>
+<p>What we are doing:</p>
+<p>Registering the EC2 agent server inside Jenkins so pipelines can run on it.</p>
+<p>Create node:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Node name</td>
+<td><code>agent-1</code></td>
+</tr>
+<tr>
+<td>Type</td>
+<td><code>Permanent Agent</code></td>
+</tr>
+</tbody></table>
+<p>Configure node:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Number of executors</td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td>Remote root directory</td>
+<td><code>/home/ec2-user/jenkins-agent</code></td>
+</tr>
+<tr>
+<td>Labels</td>
+<td><code>linux</code></td>
+</tr>
+<tr>
+<td>Usage</td>
+<td><code>Use this node as much as possible</code></td>
+</tr>
+<tr>
+<td>Launch method</td>
+<td><code>Launch agents via SSH</code></td>
+</tr>
+<tr>
+<td>Host</td>
+<td>Agent private IP</td>
+</tr>
+<tr>
+<td>Credentials</td>
+<td><code>jenkins-agent-ssh</code></td>
+</tr>
+<tr>
+<td>Host Key Verification Strategy</td>
+<td>Use known hosts for real setup, non-verifying only for practice</td>
+</tr>
+</tbody></table>
+<p>Click:</p>
+<pre><code class="language-text">Save
+Launch agent</code></pre>
+<p>Verify agent:</p>
+<pre><code class="language-text">Manage Jenkins
+Nodes
+agent-1
+Status should be connected</code></pre>
+<h2 id="12-jenkins-ui-tools">12. Jenkins UI: Tools</h2>
+<p>Path:</p>
+<pre><code class="language-text">Manage Jenkins
+Tools</code></pre>
+<p>What we are doing:</p>
+<p>Defining tool names Jenkins pipelines can call.</p>
+<h3 id="12-1-git">12.1 Git</h3>
+<p>Usually Jenkins auto-detects Git. If needed, configure:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>Default</code></td>
+</tr>
+<tr>
+<td>Path to Git executable</td>
+<td><code>git</code></td>
+</tr>
+</tbody></table>
+<h3 id="12-2-java">12.2 Java</h3>
+<p>If Java is already installed by OS package, you can use system Java.</p>
+<p>Verify from controller and agent:</p>
+<pre><code class="language-bash">java --version</code></pre>
+<h3 id="12-3-sonarscanner">12.3 SonarScanner</h3>
+<p>Path:</p>
+<pre><code class="language-text">Manage Jenkins
+Tools
+SonarQube Scanner installations
+Add SonarQube Scanner</code></pre>
+<p>Configure:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>SonarScanner</code></td>
+</tr>
+<tr>
+<td>Install automatically</td>
+<td>Checked</td>
+</tr>
+</tbody></table>
+<p>Important:</p>
+<p>This exact name must match the Jenkinsfile:</p>
+<pre><code class="language-groovy">def scannerHome = tool &#x27;SonarScanner&#x27;</code></pre>
+<p>Click:</p>
+<pre><code class="language-text">Save</code></pre>
+<h2 id="13-jenkins-ui-system">13. Jenkins UI: System</h2>
+<p>Path:</p>
+<pre><code class="language-text">Manage Jenkins
+System</code></pre>
+<p>What we are doing:</p>
+<p>Configuring global Jenkins settings used by jobs and integrations.</p>
+<h3 id="13-1-jenkins-location">13.1 Jenkins Location</h3>
+<p>Set:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Jenkins URL</td>
+<td><code>http://JENKINS_PUBLIC_IP:8080/</code></td>
+</tr>
+</tbody></table>
+<h3 id="13-2-sonarqube-servers">13.2 SonarQube Servers</h3>
+<p>Use this after the SonarQube server is running.</p>
+<p>Find SonarQube private IP in AWS:</p>
+<pre><code class="language-text">AWS Console
+EC2
+sonarqube-server
+Private IPv4 address</code></pre>
+<p>In Jenkins:</p>
+<pre><code class="language-text">Manage Jenkins
+System
+SonarQube installations
+Add SonarQube</code></pre>
+<p>Configure:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>SonarQube</code></td>
+</tr>
+<tr>
+<td>Server URL</td>
+<td><code>http://SONARQUBE_PRIVATE_IP:9000</code></td>
+</tr>
+<tr>
+<td>Server authentication token</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+</tbody></table>
+<p>Important:</p>
+<p>This exact name must match the Jenkinsfile:</p>
+<pre><code class="language-groovy">withSonarQubeEnv(&#x27;SonarQube&#x27;)</code></pre>
+<p>Click:</p>
+<pre><code class="language-text">Save</code></pre>
+<h2 id="14-sonarqube-webhook-for-jenkins">14. SonarQube Webhook for Jenkins</h2>
+<p>This step is created inside SonarQube UI, but Jenkins must allow traffic first.</p>
+<p>What we are doing:</p>
+<p>Allowing SonarQube to notify Jenkins after analysis finishes, so Jenkins can run <code>waitForQualityGate()</code>.</p>
+<p>Jenkins security group inbound rule:</p>
+<table>
+<thead><tr>
+<th>Type</th>
+<th>Port</th>
+<th>Source</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Custom TCP</td>
+<td><code>8080</code></td>
+<td>SonarQube security group</td>
+</tr>
+</tbody></table>
+<p>SonarQube UI path:</p>
+<pre><code class="language-text">Administration
+Configuration
+Webhooks
+Create</code></pre>
+<p>Webhook values:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>Jenkins</code></td>
+</tr>
+<tr>
+<td>URL</td>
+<td><code>http://JENKINS_PRIVATE_IP:8080/sonarqube-webhook/</code></td>
+</tr>
+</tbody></table>
+<p>Important:</p>
+<p>Keep the final <code>/</code> in the webhook URL.</p>
+<h2 id="15-create-jenkins-pipeline-job">15. Create Jenkins Pipeline Job</h2>
+<p>Path:</p>
+<pre><code class="language-text">Jenkins Dashboard
+New Item
+Pipeline</code></pre>
+<p>What we are doing:</p>
+<p>Creating a job that reads the Jenkinsfile from your Git repository.</p>
+<p>Recommended job settings:</p>
+<table>
+<thead><tr>
+<th>Area</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Definition</td>
+<td><code>Pipeline script from SCM</code></td>
+</tr>
+<tr>
+<td>SCM</td>
+<td><code>Git</code></td>
+</tr>
+<tr>
+<td>Repository URL</td>
+<td>Your Git repository URL</td>
+</tr>
+<tr>
+<td>Credentials</td>
+<td>Git credential, if private repo</td>
+</tr>
+<tr>
+<td>Branch</td>
+<td><code>*/main</code> or your branch</td>
+</tr>
+<tr>
+<td>Script Path</td>
+<td><code>Jenkinsfile</code></td>
+</tr>
+</tbody></table>
+<p>Click:</p>
+<pre><code class="language-text">Save
+Build Now</code></pre>
+<h2 id="16-jenkinsfile-example-with-sonarqube">16. Jenkinsfile Example with SonarQube</h2>
+<p>Use this only after SonarQube and SonarScanner are configured.</p>
+<pre><code class="language-groovy">pipeline {
+    agent any
+
+    stages {
+        stage(&#x27;Checkout&#x27;) {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage(&#x27;SonarQube Analysis&#x27;) {
+            steps {
+                script {
+                    def scannerHome = tool &#x27;SonarScanner&#x27;
+
+                    withSonarQubeEnv(&#x27;SonarQube&#x27;) {
+                        sh &quot;&quot;&quot;
+                            ${scannerHome}/bin/sonar-scanner
+                        &quot;&quot;&quot;
+                    }
+                }
+            }
+        }
+
+        stage(&#x27;Quality Gate&#x27;) {
+            steps {
+                timeout(time: 10, unit: &#x27;MINUTES&#x27;) {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+    }
+}</code></pre>
+<h2 id="17-verify-jenkins-setup">17. Verify Jenkins Setup</h2>
+<p>Controller service:</p>
+<pre><code class="language-bash">sudo systemctl status jenkins --no-pager</code></pre>
+<p>Jenkins UI:</p>
+<pre><code class="language-text">http://JENKINS_PUBLIC_IP:8080</code></pre>
+<p>Agent:</p>
+<pre><code class="language-text">Manage Jenkins
+Nodes
+agent-1 should be connected</code></pre>
+<p>SonarQube from Jenkins server:</p>
+<pre><code class="language-bash">curl http://SONARQUBE_PRIVATE_IP:9000/api/system/status</code></pre>
+<p>Expected:</p>
+<pre><code class="language-json">{&quot;status&quot;:&quot;UP&quot;}</code></pre>
+<h2 id="18-troubleshooting">18. Troubleshooting</h2>
+<h3 id="jenkins-ui-not-opening">Jenkins UI Not Opening</h3>
+<p>Check service:</p>
+<pre><code class="language-bash">sudo systemctl status jenkins --no-pager</code></pre>
+<p>Check port:</p>
+<pre><code class="language-bash">sudo ss -lntp | grep 8080</code></pre>
+<p>Check security group:</p>
+<pre><code class="language-text">Port 8080 must allow your IP.</code></pre>
+<h3 id="agent-not-connecting">Agent Not Connecting</h3>
+<p>Check:</p>
+<pre><code class="language-text">1. Agent EC2 is running.
+2. Agent security group allows SSH from Jenkins controller security group.
+3. Java is installed on agent.
+4. Jenkins credential ID is jenkins-agent-ssh.
+5. Remote root directory exists.</code></pre>
+<h3 id="sonarqube-token-dropdown-shows-only-none">SonarQube Token Dropdown Shows Only None</h3>
+<p>Correct path:</p>
+<pre><code class="language-text">Manage Jenkins
+Credentials
+System
+Global credentials (unrestricted)
+Add Credentials</code></pre>
+<p>Credential must be:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Kind</td>
+<td><code>Secret text</code></td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><code>Global</code></td>
+</tr>
+<tr>
+<td>ID</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+</tbody></table>
+<p>These credential types will not appear in the SonarQube token dropdown:</p>
+<pre><code class="language-text">Username with password
+SSH Username with private key
+Secret file
+Certificate</code></pre>
+<p>If plugins were recently installed:</p>
+<pre><code class="language-bash">sudo systemctl restart jenkins</code></pre>
+<p>Then reload:</p>
+<pre><code class="language-text">Manage Jenkins
+System
+Ctrl + Shift + R
+Open the token dropdown again</code></pre>
+<h2 id="19-final-checklist">19. Final Checklist</h2>
+<p>Before running a real pipeline:</p>
+<pre><code class="language-text">[ ] Jenkins controller EC2 is running
+[ ] Jenkins UI opens on port 8080
+[ ] Java 21 is installed
+[ ] Jenkins service is running
+[ ] Required plugins are installed
+[ ] Agent credential exists as jenkins-agent-ssh
+[ ] Agent node is connected
+[ ] SonarQube token exists as sonarqube-token
+[ ] SonarQube server name in System is SonarQube
+[ ] SonarScanner tool name in Tools is SonarScanner
+[ ] Jenkins security group allows webhook traffic from SonarQube
+[ ] Pipeline job can checkout code</code></pre></section>
+<section class="chapter"><h1 class="file-title">learn/02-sonarqube-setup.md</h1>
+<h1 id="sonarqube-setup-readme">SonarQube Setup README</h1>
+<p>This README is for installing SonarQube Community Build on AWS EC2 and connecting it with Jenkins.</p>
+<h2 id="goal">Goal</h2>
+<p>By the end, you will have:</p>
+<ul>
+<li>SonarQube running on EC2 with Docker</li>
+<li>SonarQube reachable on port <code>9000</code></li>
+<li>SonarQube token generated for Jenkins</li>
+<li>Jenkins configured through UI sections: Plugins, Credentials, System, Tools</li>
+<li>SonarQube webhook configured for Jenkins quality gate</li>
+<li>Git repository prepared with <code>sonar-project.properties</code></li>
+<li>Jenkinsfile ready to run SonarQube analysis</li>
+</ul>
+<h2 id="architecture">Architecture</h2>
+<pre><code class="language-text">Developer laptop
+  |
+  | http://JENKINS_PUBLIC_IP:8080
+  | http://SONARQUBE_PUBLIC_IP:9000
+  |
+AWS VPC
+  |
+  |-- Jenkins controller EC2
+  |      Port 8080
+  |
+  |-- SonarQube EC2
+         Port 9000</code></pre>
+<h2 id="important-names">Important Names</h2>
+<p>Use these names exactly. Jenkinsfile values must match Jenkins UI values.</p>
+<table>
+<thead><tr>
+<th>Item</th>
+<th>Exact value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>SonarQube container</td>
+<td><code>sonarqube</code></td>
+</tr>
+<tr>
+<td>Jenkins credential ID</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+<tr>
+<td>Jenkins SonarQube server name</td>
+<td><code>SonarQube</code></td>
+</tr>
+<tr>
+<td>Jenkins SonarScanner tool name</td>
+<td><code>SonarScanner</code></td>
+</tr>
+<tr>
+<td>SonarQube webhook name</td>
+<td><code>Jenkins</code></td>
+</tr>
+<tr>
+<td>Project config file</td>
+<td><code>sonar-project.properties</code></td>
+</tr>
+</tbody></table>
+<h2 id="setup-flow">Setup Flow</h2>
+<table>
+<thead><tr>
+<th>Part</th>
+<th>Where</th>
+<th>What we configure</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS EC2</td>
+<td>Launch SonarQube server</td>
+</tr>
+<tr>
+<td>2</td>
+<td>EC2 terminal</td>
+<td>Install Docker and run SonarQube</td>
+</tr>
+<tr>
+<td>3</td>
+<td>SonarQube UI</td>
+<td>Login and generate token</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Jenkins UI: Plugins</td>
+<td>Install SonarQube plugin</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Jenkins UI: Credentials</td>
+<td>Save SonarQube token</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Jenkins UI: System</td>
+<td>Add SonarQube server URL</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Jenkins UI: Tools</td>
+<td>Add SonarScanner</td>
+</tr>
+<tr>
+<td>8</td>
+<td>SonarQube UI: Webhooks</td>
+<td>Create Jenkins webhook</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Git repo</td>
+<td>Add <code>sonar-project.properties</code> and Jenkinsfile</td>
+</tr>
+</tbody></table>
+<h2 id="1-launch-sonarqube-ec2-instance">1. Launch SonarQube EC2 Instance</h2>
+<p>What we are doing:</p>
+<p>Creating a dedicated EC2 server for SonarQube.</p>
+<p>Go to AWS:</p>
+<pre><code class="language-text">EC2
+Instances
+Launch instances</code></pre>
+<p>Use these values:</p>
+<table>
+<thead><tr>
+<th>Setting</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>sonarqube-server</code></td>
+</tr>
+<tr>
+<td>AMI</td>
+<td>Amazon Linux 2023 AMI</td>
+</tr>
+<tr>
+<td>Architecture</td>
+<td>64-bit x86</td>
+</tr>
+<tr>
+<td>Instance type</td>
+<td><code>c7i-flex.large</code></td>
+</tr>
+<tr>
+<td>Storage</td>
+<td><code>30 GB gp3</code></td>
+</tr>
+<tr>
+<td>VPC</td>
+<td>Same VPC as Jenkins</td>
+</tr>
+<tr>
+<td>Public IP</td>
+<td>Enable</td>
+</tr>
+</tbody></table>
+<p>Why this size:</p>
+<p>SonarQube needs at least 2 CPU cores, 4 GB RAM, and 30 GB disk for a small practice setup.</p>
+<p>Important:</p>
+<p>Use Amazon Linux 2023. Do not use RHEL 9 for this Docker setup. On RHEL 9, Docker commands can install <code>podman-docker</code>, and <code>docker.service</code> may not exist.</p>
+<h2 id="2-configure-sonarqube-security-group">2. Configure SonarQube Security Group</h2>
+<p>What we are doing:</p>
+<p>Allowing your laptop and Jenkins to reach SonarQube.</p>
+<p>Initial inbound rules:</p>
+<table>
+<thead><tr>
+<th>Type</th>
+<th>Port</th>
+<th>Source</th>
+<th>Why</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>SSH</td>
+<td><code>22</code></td>
+<td>My IP</td>
+<td>Connect to EC2</td>
+</tr>
+<tr>
+<td>Custom TCP</td>
+<td><code>9000</code></td>
+<td>My IP</td>
+<td>Open SonarQube UI</td>
+</tr>
+</tbody></table>
+<p>Later, add Jenkins access:</p>
+<table>
+<thead><tr>
+<th>Type</th>
+<th>Port</th>
+<th>Source</th>
+<th>Why</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Custom TCP</td>
+<td><code>9000</code></td>
+<td>Jenkins security group</td>
+<td>Jenkins analysis and API calls</td>
+</tr>
+</tbody></table>
+<h2 id="3-connect-to-sonarqube-ec2">3. Connect to SonarQube EC2</h2>
+<p>From your local machine:</p>
+<pre><code class="language-bash">chmod 400 your-key.pem
+ssh -i your-key.pem ec2-user@SONARQUBE_PUBLIC_IP</code></pre>
+<p>Example:</p>
+<pre><code class="language-bash">ssh -i jansi.pem ec2-user@54.123.45.67</code></pre>
+<h2 id="4-verify-operating-system">4. Verify Operating System</h2>
+<p>What we are doing:</p>
+<p>Confirming the instance is Amazon Linux 2023 before installing Docker.</p>
+<p>Run:</p>
+<pre><code class="language-bash">cat /etc/os-release</code></pre>
+<p>Correct output must contain:</p>
+<pre><code class="language-text">NAME=&quot;Amazon Linux&quot;
+VERSION=&quot;2023&quot;
+ID=&quot;amzn&quot;</code></pre>
+<p>Do not continue if it contains:</p>
+<pre><code class="language-text">Red Hat Enterprise Linux
+ID=&quot;rhel&quot;</code></pre>
+<p>If it is RHEL, terminate the instance and launch a new Amazon Linux 2023 instance.</p>
+<h2 id="5-install-docker">5. Install Docker</h2>
+<p>What we are doing:</p>
+<p>Installing Docker, starting the Docker service, and allowing <code>ec2-user</code> to run Docker commands.</p>
+<p>Run on SonarQube EC2:</p>
+<pre><code class="language-bash">set -e
+
+echo &quot;===== Checking operating system =====&quot;
+source /etc/os-release
+
+if [ &quot;$ID&quot; != &quot;amzn&quot; ]; then
+  echo &quot;ERROR: This is not Amazon Linux.&quot;
+  echo &quot;Launch a new EC2 instance using Amazon Linux 2023 AMI.&quot;
+  exit 1
+fi
+
+echo &quot;Operating system is correct: $PRETTY_NAME&quot;
+
+echo &quot;===== Updating packages =====&quot;
+sudo dnf update -y
+
+echo &quot;===== Installing Docker =====&quot;
+sudo dnf install -y docker
+
+echo &quot;===== Starting Docker =====&quot;
+sudo systemctl enable --now docker
+
+echo &quot;===== Checking Docker service =====&quot;
+sudo systemctl status docker --no-pager
+
+echo &quot;===== Adding ec2-user to Docker group =====&quot;
+sudo usermod -aG docker ec2-user
+
+echo &quot;===== Installation completed =====&quot;
+echo &quot;Now run: exit&quot;
+echo &quot;Then reconnect to the EC2 instance.&quot;</code></pre>
+<h2 id="6-exit-and-reconnect">6. Exit and Reconnect</h2>
+<p>What we are doing:</p>
+<p>Reloading group permissions so <code>ec2-user</code> can run Docker without <code>sudo</code>.</p>
+<p>Exit:</p>
+<pre><code class="language-bash">exit</code></pre>
+<p>Reconnect:</p>
+<pre><code class="language-bash">ssh -i your-key.pem ec2-user@SONARQUBE_PUBLIC_IP</code></pre>
+<h2 id="7-start-sonarqube-container">7. Start SonarQube Container</h2>
+<p>What we are doing:</p>
+<p>Creating required Linux settings, persistent Docker volumes, and the SonarQube container.</p>
+<p>Run after reconnecting:</p>
+<pre><code class="language-bash">set -e
+
+echo &quot;===== Checking Docker =====&quot;
+docker --version
+docker ps
+
+echo &quot;===== Testing Docker =====&quot;
+docker run --rm hello-world
+
+echo &quot;===== Configuring Linux for SonarQube =====&quot;
+sudo tee /etc/sysctl.d/99-sonarqube.conf &gt; /dev/null &lt;&lt;&#x27;EOF&#x27;
+vm.max_map_count=524288
+fs.file-max=131072
+EOF
+
+sudo sysctl --system
+
+echo &quot;===== Verifying kernel settings =====&quot;
+sysctl vm.max_map_count
+sysctl fs.file-max
+
+echo &quot;===== Creating persistent Docker volumes =====&quot;
+docker volume create sonarqube_data
+docker volume create sonarqube_logs
+docker volume create sonarqube_extensions
+docker volume create sonarqube_temp
+
+echo &quot;===== Downloading SonarQube Community Build =====&quot;
+docker pull sonarqube:community
+
+echo &quot;===== Removing any previous SonarQube container =====&quot;
+docker rm -f sonarqube 2&gt;/dev/null || true
+
+echo &quot;===== Starting SonarQube =====&quot;
+docker run -d \
+  --name sonarqube \
+  --restart unless-stopped \
+  --stop-timeout 3600 \
+  -p 9000:9000 \
+  --ulimit nofile=131072:131072 \
+  --ulimit nproc=8192:8192 \
+  -v sonarqube_data:/opt/sonarqube/data \
+  -v sonarqube_logs:/opt/sonarqube/logs \
+  -v sonarqube_extensions:/opt/sonarqube/extensions \
+  -v sonarqube_temp:/opt/sonarqube/temp \
+  sonarqube:community
+
+echo &quot;===== Container status =====&quot;
+docker ps
+
+echo &quot;===== SonarQube is starting =====&quot;
+echo &quot;Run this command to watch logs:&quot;
+echo &quot;docker logs -f sonarqube&quot;</code></pre>
+<p>Required host limits:</p>
+<table>
+<thead><tr>
+<th>Setting</th>
+<th>Required value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>vm.max_map_count</code></td>
+<td>At least <code>524288</code></td>
+</tr>
+<tr>
+<td><code>fs.file-max</code></td>
+<td>At least <code>131072</code></td>
+</tr>
+<tr>
+<td><code>nofile</code></td>
+<td>At least <code>131072</code></td>
+</tr>
+<tr>
+<td><code>nproc</code></td>
+<td>At least <code>8192</code></td>
+</tr>
+</tbody></table>
+<h2 id="8-watch-startup-logs">8. Watch Startup Logs</h2>
+<p>Run:</p>
+<pre><code class="language-bash">docker logs -f sonarqube</code></pre>
+<p>Wait until you see:</p>
+<pre><code class="language-text">SonarQube is operational</code></pre>
+<p>Then press:</p>
+<pre><code class="language-text">Ctrl+C</code></pre>
+<p><code>Ctrl+C</code> exits only the log view. It does not stop the container.</p>
+<h2 id="9-check-sonarqube-status">9. Check SonarQube Status</h2>
+<p>Manual check:</p>
+<pre><code class="language-bash">curl http://localhost:9000/api/system/status</code></pre>
+<p>During startup:</p>
+<pre><code class="language-json">{&quot;status&quot;:&quot;STARTING&quot;}</code></pre>
+<p>When ready:</p>
+<pre><code class="language-json">{&quot;status&quot;:&quot;UP&quot;}</code></pre>
+<p>Automatic check:</p>
+<pre><code class="language-bash">for i in {1..30}; do
+  echo &quot;Checking SonarQube status: attempt $i&quot;
+
+  RESPONSE=$(curl -s http://localhost:9000/api/system/status || true)
+  echo &quot;$RESPONSE&quot;
+
+  if echo &quot;$RESPONSE&quot; | grep -q &#x27;&quot;status&quot;:&quot;UP&quot;&#x27;; then
+    echo &quot;SonarQube is ready.&quot;
+    break
+  fi
+
+  sleep 10
+done</code></pre>
+<h2 id="10-open-sonarqube-ui">10. Open SonarQube UI</h2>
+<p>Open from your browser:</p>
+<pre><code class="language-text">http://SONARQUBE_PUBLIC_IP:9000</code></pre>
+<p>Example:</p>
+<pre><code class="language-text">http://54.123.45.67:9000</code></pre>
+<p>Default login:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Username</td>
+<td><code>admin</code></td>
+</tr>
+<tr>
+<td>Password</td>
+<td><code>admin</code></td>
+</tr>
+</tbody></table>
+<p>SonarQube asks you to change the password after first login.</p>
+<p>Important:</p>
+<p>The embedded H2 database is acceptable for learning and testing, but it is not suitable for production.</p>
+<h2 id="11-sonarqube-ui-generate-token-for-jenkins">11. SonarQube UI: Generate Token for Jenkins</h2>
+<p>What we are doing:</p>
+<p>Creating a SonarQube user token. Jenkins uses this token to send analysis results to SonarQube.</p>
+<p>Path inside SonarQube:</p>
+<pre><code class="language-text">Profile icon
+My Account
+Security
+Generate Tokens</code></pre>
+<p>Enter:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>jenkins-token</code></td>
+</tr>
+<tr>
+<td>Type</td>
+<td><code>User Token</code></td>
+</tr>
+</tbody></table>
+<p>Click:</p>
+<pre><code class="language-text">Generate</code></pre>
+<p>Important:</p>
+<p>Copy the token immediately and save it securely. You will not be able to view the same token again.</p>
+<h2 id="12-jenkins-ui-install-sonarqube-plugin">12. Jenkins UI: Install SonarQube Plugin</h2>
+<p>What we are doing:</p>
+<p>Installing the Jenkins plugin that adds SonarQube pipeline support and Jenkins system configuration fields.</p>
+<p>Path in Jenkins:</p>
+<pre><code class="language-text">Manage Jenkins
+Plugins
+Available plugins</code></pre>
+<p>Search:</p>
+<pre><code class="language-text">SonarQube Scanner for Jenkins</code></pre>
+<p>Install it.</p>
+<p>If Jenkins asks for restart:</p>
+<pre><code class="language-bash">sudo systemctl restart jenkins</code></pre>
+<p>Also verify these plugins are installed:</p>
+<table>
+<thead><tr>
+<th>Plugin</th>
+<th>Why</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>SonarQube Scanner for Jenkins</code></td>
+<td>Adds SonarQube pipeline integration</td>
+</tr>
+<tr>
+<td><code>Credentials</code></td>
+<td>Stores Jenkins credentials</td>
+</tr>
+<tr>
+<td><code>Plain Credentials</code></td>
+<td>Provides <code>Secret text</code> credential type</td>
+</tr>
+<tr>
+<td><code>Credentials Binding</code></td>
+<td>Allows credentials usage in pipelines</td>
+</tr>
+</tbody></table>
+<h2 id="13-jenkins-ui-add-sonarqube-token-credential">13. Jenkins UI: Add SonarQube Token Credential</h2>
+<p>What we are doing:</p>
+<p>Saving the SonarQube token in Jenkins as a <code>Secret text</code> credential.</p>
+<p>Correct path:</p>
+<pre><code class="language-text">Manage Jenkins
+Credentials
+System
+Global credentials (unrestricted)
+Add Credentials</code></pre>
+<p>Credential values:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Correct value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Kind</td>
+<td><code>Secret text</code></td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><code>Global</code></td>
+</tr>
+<tr>
+<td>Secret</td>
+<td>Paste the SonarQube token</td>
+</tr>
+<tr>
+<td>ID</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+<tr>
+<td>Description</td>
+<td><code>SonarQube authentication token</code></td>
+</tr>
+</tbody></table>
+<p>Click:</p>
+<pre><code class="language-text">Create</code></pre>
+<p>Important:</p>
+<p>The credential must be under <code>System -&gt; Global credentials (unrestricted)</code>. Do not save it under your user credentials, a job, or a folder.</p>
+<h2 id="14-jenkins-ui-configure-sonarqube-server-in-system">14. Jenkins UI: Configure SonarQube Server in System</h2>
+<p>What we are doing:</p>
+<p>Telling Jenkins where the SonarQube server is and which token to use.</p>
+<p>Find SonarQube private IP:</p>
+<pre><code class="language-text">AWS Console
+EC2
+sonarqube-server
+Private IPv4 address</code></pre>
+<p>Example:</p>
+<pre><code class="language-text">172.31.30.50</code></pre>
+<p>Jenkins path:</p>
+<pre><code class="language-text">Manage Jenkins
+System
+SonarQube installations
+Add SonarQube</code></pre>
+<p>Configure:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Correct value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>SonarQube</code></td>
+</tr>
+<tr>
+<td>Server URL</td>
+<td><code>http://SONARQUBE_PRIVATE_IP:9000</code></td>
+</tr>
+<tr>
+<td>Server authentication token</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+</tbody></table>
+<p>Example server URL:</p>
+<pre><code class="language-text">http://172.31.30.50:9000</code></pre>
+<p>Click:</p>
+<pre><code class="language-text">Save</code></pre>
+<p>Important:</p>
+<p>The name <code>SonarQube</code> must match the Jenkinsfile:</p>
+<pre><code class="language-groovy">withSonarQubeEnv(&#x27;SonarQube&#x27;)</code></pre>
+<h2 id="15-test-jenkins-to-sonarqube-connectivity">15. Test Jenkins to SonarQube Connectivity</h2>
+<p>What we are doing:</p>
+<p>Confirming Jenkins EC2 can reach SonarQube EC2 using the private IP.</p>
+<p>Add this inbound rule to the SonarQube security group:</p>
+<table>
+<thead><tr>
+<th>Type</th>
+<th>Port</th>
+<th>Source</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Custom TCP</td>
+<td><code>9000</code></td>
+<td>Jenkins security group</td>
+</tr>
+</tbody></table>
+<p>SSH into Jenkins server:</p>
+<pre><code class="language-bash">ssh -i your-key.pem ec2-user@JENKINS_PUBLIC_IP</code></pre>
+<p>Run:</p>
+<pre><code class="language-bash">curl http://SONARQUBE_PRIVATE_IP:9000/api/system/status</code></pre>
+<p>Example:</p>
+<pre><code class="language-bash">curl http://172.31.30.50:9000/api/system/status</code></pre>
+<p>Expected:</p>
+<pre><code class="language-json">{&quot;status&quot;:&quot;UP&quot;}</code></pre>
+<h2 id="16-jenkins-ui-configure-sonarscanner-in-tools">16. Jenkins UI: Configure SonarScanner in Tools</h2>
+<p>What we are doing:</p>
+<p>Creating the scanner tool that the Jenkinsfile will call.</p>
+<p>Jenkins path:</p>
+<pre><code class="language-text">Manage Jenkins
+Tools
+SonarQube Scanner installations
+Add SonarQube Scanner</code></pre>
+<p>Configure:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Correct value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>SonarScanner</code></td>
+</tr>
+<tr>
+<td>Install automatically</td>
+<td>Checked</td>
+</tr>
+</tbody></table>
+<p>Click:</p>
+<pre><code class="language-text">Save</code></pre>
+<p>Important:</p>
+<p>The name <code>SonarScanner</code> must match the Jenkinsfile:</p>
+<pre><code class="language-groovy">def scannerHome = tool &#x27;SonarScanner&#x27;</code></pre>
+<h2 id="17-sonarqube-ui-configure-webhook">17. SonarQube UI: Configure Webhook</h2>
+<p>What we are doing:</p>
+<p>Creating a webhook so SonarQube can call Jenkins when quality gate calculation is complete.</p>
+<p>This is required when Jenkinsfile uses:</p>
+<pre><code class="language-groovy">waitForQualityGate()</code></pre>
+<p>First add this inbound rule to the Jenkins security group:</p>
+<table>
+<thead><tr>
+<th>Type</th>
+<th>Port</th>
+<th>Source</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Custom TCP</td>
+<td><code>8080</code></td>
+<td>SonarQube security group</td>
+</tr>
+</tbody></table>
+<p>SonarQube path:</p>
+<pre><code class="language-text">Administration
+Configuration
+Webhooks
+Create</code></pre>
+<p>Webhook values:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Correct value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>Jenkins</code></td>
+</tr>
+<tr>
+<td>URL</td>
+<td><code>http://JENKINS_PRIVATE_IP:8080/sonarqube-webhook/</code></td>
+</tr>
+</tbody></table>
+<p>Example:</p>
+<pre><code class="language-text">http://172.31.20.40:8080/sonarqube-webhook/</code></pre>
+<p>Important:</p>
+<p>Keep the final <code>/</code> at the end of the webhook URL.</p>
+<h2 id="18-add-project-configuration">18. Add Project Configuration</h2>
+<p>What we are doing:</p>
+<p>Adding SonarQube project settings to the Git repository so <code>sonar-scanner</code> knows what to scan.</p>
+<p>Create this file in the root of your Git repository:</p>
+<pre><code class="language-text">sonar-project.properties</code></pre>
+<p>Content:</p>
+<pre><code class="language-properties">sonar.projectKey=jenkins-demo
+sonar.projectName=Jenkins Demo
+sonar.projectVersion=1.0
+
+sonar.sources=.
+sonar.sourceEncoding=UTF-8
+
+sonar.exclusions=**/node_modules/**,**/target/**,**/build/**,**/.git/**,**/vendor/**</code></pre>
+<p>Commit it:</p>
+<pre><code class="language-bash">git add sonar-project.properties
+git commit -m &quot;Add SonarQube configuration&quot;
+git push</code></pre>
+<h2 id="19-jenkinsfile-pipeline">19. Jenkinsfile Pipeline</h2>
+<p>What we are doing:</p>
+<p>Running SonarQube analysis from Jenkins and stopping the pipeline if the quality gate fails.</p>
+<p>Use this Jenkinsfile:</p>
+<pre><code class="language-groovy">pipeline {
+    agent any
+
+    stages {
+        stage(&#x27;Checkout&#x27;) {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage(&#x27;SonarQube Analysis&#x27;) {
+            steps {
+                script {
+                    def scannerHome = tool &#x27;SonarScanner&#x27;
+
+                    withSonarQubeEnv(&#x27;SonarQube&#x27;) {
+                        sh &quot;&quot;&quot;
+                            ${scannerHome}/bin/sonar-scanner
+                        &quot;&quot;&quot;
+                    }
+                }
+            }
+        }
+
+        stage(&#x27;Quality Gate&#x27;) {
+            steps {
+                timeout(time: 10, unit: &#x27;MINUTES&#x27;) {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+    }
+}</code></pre>
+<p>Name matching:</p>
+<table>
+<thead><tr>
+<th>Jenkinsfile value</th>
+<th>Must match Jenkins UI</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>tool &#x27;SonarScanner&#x27;</code></td>
+<td><code>Manage Jenkins -&gt; Tools -&gt; SonarScanner</code></td>
+</tr>
+<tr>
+<td><code>withSonarQubeEnv(&#x27;SonarQube&#x27;)</code></td>
+<td><code>Manage Jenkins -&gt; System -&gt; SonarQube</code></td>
+</tr>
+</tbody></table>
+<h2 id="20-daily-sonarqube-commands">20. Daily SonarQube Commands</h2>
+<p>Check running container:</p>
+<pre><code class="language-bash">docker ps</code></pre>
+<p>Check stopped containers:</p>
+<pre><code class="language-bash">docker ps -a</code></pre>
+<p>View live logs:</p>
+<pre><code class="language-bash">docker logs -f sonarqube</code></pre>
+<p>View last 200 log lines:</p>
+<pre><code class="language-bash">docker logs --tail 200 sonarqube</code></pre>
+<p>Restart SonarQube:</p>
+<pre><code class="language-bash">docker restart sonarqube</code></pre>
+<p>Stop SonarQube:</p>
+<pre><code class="language-bash">docker stop sonarqube</code></pre>
+<p>Start SonarQube:</p>
+<pre><code class="language-bash">docker start sonarqube</code></pre>
+<p>Check application status:</p>
+<pre><code class="language-bash">curl http://localhost:9000/api/system/status</code></pre>
+<p>Check memory:</p>
+<pre><code class="language-bash">free -h
+docker stats --no-stream</code></pre>
+<p>Check disk:</p>
+<pre><code class="language-bash">df -h
+docker system df</code></pre>
+<h2 id="21-stop-ec2-after-practice">21. Stop EC2 After Practice</h2>
+<p>What we are doing:</p>
+<p>Stopping EC2 to avoid unnecessary AWS credit usage.</p>
+<p>AWS path:</p>
+<pre><code class="language-text">EC2
+Instances
+Select sonarqube-server
+Instance state
+Stop instance</code></pre>
+<p>When the instance starts again, Docker should start automatically and the SonarQube container should start because it was created with:</p>
+<pre><code class="language-bash">--restart unless-stopped</code></pre>
+<h2 id="22-troubleshooting">22. Troubleshooting</h2>
+<h3 id="browser-cannot-open-sonarqube">Browser Cannot Open SonarQube</h3>
+<p>Check container:</p>
+<pre><code class="language-bash">docker ps</code></pre>
+<p>Check local port:</p>
+<pre><code class="language-bash">curl http://localhost:9000</code></pre>
+<p>Check API:</p>
+<pre><code class="language-bash">curl http://localhost:9000/api/system/status</code></pre>
+<p>Check security group:</p>
+<pre><code class="language-text">Port 9000 must allow your IP.
+Use http, not https.</code></pre>
+<p>Check logs:</p>
+<pre><code class="language-bash">docker logs -f sonarqube</code></pre>
+<h3 id="sonarqube-container-fails-to-start">SonarQube Container Fails to Start</h3>
+<p>Check Docker service:</p>
+<pre><code class="language-bash">sudo systemctl status docker --no-pager</code></pre>
+<p>Check required kernel settings:</p>
+<pre><code class="language-bash">sysctl vm.max_map_count
+sysctl fs.file-max</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">vm.max_map_count = 524288
+fs.file-max = 131072</code></pre>
+<h3 id="jenkins-token-dropdown-shows-only-none">Jenkins Token Dropdown Shows Only None</h3>
+<p>Problem:</p>
+<pre><code class="language-text">After adding the token in global credentials, the SonarQube token dropdown still shows only:
+- none -</code></pre>
+<p>Reason:</p>
+<p>Jenkins cannot find an eligible <code>Secret text</code> credential in the correct credentials store.</p>
+<p>Fastest fix:</p>
+<pre><code class="language-text">On the same SonarQube configuration screen:
+
+1. Click + Add beside the dropdown.
+2. Select Jenkins.
+3. Enter the credential details.
+4. Click Add.
+5. Open the Server authentication token dropdown again.
+6. Select sonarqube-token.</code></pre>
+<p>Correct credential path:</p>
+<pre><code class="language-text">Manage Jenkins
+Credentials
+System
+Global credentials (unrestricted)
+Add Credentials</code></pre>
+<p>Correct values:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Correct value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Kind</td>
+<td><code>Secret text</code></td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><code>Global</code></td>
+</tr>
+<tr>
+<td>Secret</td>
+<td>SonarQube-generated token</td>
+</tr>
+<tr>
+<td>ID</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+<tr>
+<td>Description</td>
+<td><code>SonarQube token</code></td>
+</tr>
+</tbody></table>
+<p>It must not be under:</p>
+<pre><code class="language-text">Your username / User credentials
+A job
+A folder
+System scope</code></pre>
+<p>These credential types will not appear in the SonarQube token dropdown:</p>
+<pre><code class="language-text">Username with password
+SSH Username with private key
+Secret file
+Certificate</code></pre>
+<p>Required plugins:</p>
+<pre><code class="language-text">SonarQube Scanner for Jenkins
+Credentials
+Plain Credentials
+Credentials Binding</code></pre>
+<p>If a plugin was recently installed or updated:</p>
+<pre><code class="language-bash">sudo systemctl restart jenkins</code></pre>
+<p>Then reload:</p>
+<pre><code class="language-text">1. Open Manage Jenkins -&gt; System.
+2. Press Ctrl + Shift + R.
+3. Open the token dropdown again.
+4. Select sonarqube-token.
+5. Click Save.</code></pre>
+<p>Correct final Jenkins System configuration:</p>
+<table>
+<thead><tr>
+<th>Field</th>
+<th>Correct value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td><code>SonarQube</code></td>
+</tr>
+<tr>
+<td>Server URL</td>
+<td><code>http://SONARQUBE_PRIVATE_IP:9000</code></td>
+</tr>
+<tr>
+<td>Server authentication token</td>
+<td><code>sonarqube-token</code></td>
+</tr>
+</tbody></table>
+<h2 id="23-final-checklist">23. Final Checklist</h2>
+<p>Before running Jenkins pipeline:</p>
+<pre><code class="language-text">[ ] SonarQube EC2 is Amazon Linux 2023
+[ ] Docker service is running
+[ ] sonarqube container is running
+[ ] Port 9000 is open from your IP
+[ ] http://SONARQUBE_PUBLIC_IP:9000 opens in browser
+[ ] /api/system/status returns {&quot;status&quot;:&quot;UP&quot;}
+[ ] SonarQube token was generated
+[ ] Jenkins has SonarQube Scanner for Jenkins plugin
+[ ] Jenkins credential sonarqube-token exists as Secret text
+[ ] Jenkins System has SonarQube server named SonarQube
+[ ] Jenkins Tools has scanner named SonarScanner
+[ ] Jenkins can reach SonarQube private IP on port 9000
+[ ] Jenkins security group allows port 8080 from SonarQube security group
+[ ] SonarQube webhook URL ends with /sonarqube-webhook/
+[ ] sonar-project.properties exists in Git repository root
+[ ] Jenkinsfile uses tool &#x27;SonarScanner&#x27;
+[ ] Jenkinsfile uses withSonarQubeEnv(&#x27;SonarQube&#x27;)</code></pre></section>
+<section class="chapter"><h1 class="file-title">learn/04-JenkinsFile.md</h1>
+<p>pipeline { agent any                                       #Defines where the pipeline or stage runs. stages { stage(&#x27;checkout&#x27;) { steps { checkout scm } } stage(&#x27;build&#x27;) { steps { sh &#x27;mvn clean package &#x27; } } stage(&#x27;test&#x27;) { steps { sh &#x27;mvn test &#x27; } } } }</p>
+<p>agents:</p>
+<p>agent any       - run on any agent who has executores free agent {         - run on specific agent matching label of agent ; add build to buildqueue when agent executore are ready will execute label &quot;docker-agent&quot; }</p>
+<p>stage(&#x27;Deploy&#x27;) { agent {                             - This specific stage will run on specific selected agent label &#x27;eks-agent&#x27; } steps { sh &#x27;helm upgrade --install app ./helm&#x27; } }</p></section>
+<section class="chapter"><h1 class="file-title">learn/05-job.md</h1>
+<h1 id="job">Job</h1>
+<p>job as a user-configured description of the work Jenkins should perform</p>
+<p>a job defines:</p>
+<ul>
+<li>TRIGGER: when the pipeline should run (POLL SCM PERIODICALLY,GITHUB WEBHOOK TRIGGER JENKINS)</li>
+<li>PIPELINE: where the source code is located (Define Pipeline AN STORE IT IN JENKINS MASTER or pull it from source control GIT.)</li>
+<li>which agent should run it (IN JenkinsFile describe the lable of the agent)</li>
+<li>what build commands should run ( (IN JenkinsFile describe BUILD STAGES )</li>
+<li>what tests to run (IN JenkinsFile describe TEST STAGE)</li>
+<li>Where the application should be deployed (IN JenkinsFile describe ECR,kubectl,helm)</li>
+</ul>
+<h2 id="build">Build</h2>
+<p>one execution of job</p>
+<pre><code class="language-text">Job: frontend-pipeline
+
+Build #1 → Failed
+Build #2 → Success
+Build #3 → Success
+Build #4 → Unstable</code></pre>
+<p>The job is the permanent definition. Each time Jenkins executes that job, it creates a new build.</p>
+<h2 id="stage">Stage</h2>
+<p>A stage is a logical section of a pipeline. Stages help users understand where the pipeline is currently running or where it failed.</p>
+<p>Common stages:</p>
+<ul>
+<li>Checkout</li>
+<li>Build</li>
+<li>Unit Test</li>
+<li>Sonar Scan</li>
+<li>Security Scan</li>
+<li>Docker Build</li>
+<li>Deploy</li>
+</ul>
+<p>Example:</p>
+<pre><code class="language-groovy">stages{
+    stage(&#x27;Build&#x27;) {
+        steps {
+            sh &#x27;mvn clean package&#x27;
+        }
+    }
+}</code></pre>
+<h2 id="steps">Steps</h2>
+<p>indiviadual action executed inside stage</p>
+<pre><code class="language-groovy">stages {
+    stage(&#x27;build&#x27;) {
+        steps {
+            sh &#x27; mvn clean package&#x27;
+            echo &#x27; build completed&#x27;
+        }
+    }
+}</code></pre></section>
+<section class="chapter"><h1 class="file-title">learn/06-agent.md</h1>
+<h1 id="nodes">NODES</h1>
+<p>manage--&gt; nodes---&gt;Add, remove, control and monitor the various nodes that Jenkins runs jobs on. machine that belongs to jenkins environment and can run jenkins jobs</p>
+<p>a node can be:</p>
+<ul>
+<li>controller node</li>
+<li>ec2-node</li>
+<li>k8s pod node</li>
+</ul>
+<p>Both the Jenkins controller and connected agents are technically nodes.</p>
+<h2 id="agent">AGENT</h2>
+<p>An agent is a worker node that executes jobs on behalf of the controller.</p>
+<ul>
+<li>Controller decides what to run.</li>
+<li>Agent performs the work.</li>
+</ul>
+<h3 id="step-1">step-1</h3>
+<ul>
+<li>manage--&gt; nodes---&gt;create new</li>
+<li>Agent name: docker-agent-01</li>
+<li>Labels: linux, docker</li>
+<li>executores:2 (no of jobs machine can run parallel)</li>
+<li>Launch method: jenkins controller will launch agent using ssh (add in credentials)</li>
+<li>Remote root directory: workspace where build build will run</li>
+<li>Tools: Git, Java, Maven, Docker (need to install) -- plugins of these on controller</li>
+</ul>
+<h3 id="step-2">step-2</h3>
+<p>Run this pipeline on an available agent containing the docker label.</p>
+<pre><code class="language-groovy">agent {
+    label &#x27;docker&#x27;
+}</code></pre>
+<p>The agent directive specifies where an entire pipeline (id placed above stages)or an individual stage will execute(id placed in specific stage).</p>
+<h2 id="executor">EXECUTOR</h2>
+<p>The number of executors determines the number of concurrent tasks that can run on that node. An executor is one execution slot on a node. One executor = One build can run at a time</p>
+<p>Suppose an agent has two executors:</p>
+<pre><code class="language-text">Agent: linux-agent
+Executors: 2
+
+Executor 1 → Running frontend build
+Executor 2 → Running backend build</code></pre>
+<p>Two jobs can run simultaneously.</p>
+<p>When a third job arrives:</p>
+<pre><code class="language-text">Executor 1 → Busy
+Executor 2 → Busy
+Build #3   → Waiting in queue</code></pre>
+<p>When one executor becomes available, Jenkins assigns the waiting build to it.</p>
+<p>based on cpu,memeory,disk i/o,build loads - give executores for agent</p>
+<h2 id="workspace">WORKSPACE</h2>
+<p>directory on slected node where build will run /home/ec-user/jenkins --&gt; define in manage--&gt;node--&gt;configure</p>
+<p>in this repo:</p>
+<ul>
+<li>jenkins will clone thegit repo</li>
+<li>compile the app code</li>
+<li>download dependencies</li>
+<li>run tests</li>
+<li>create war/jar files</li>
+<li>build docker image</li>
+</ul>
+<pre><code class="language-text">Workspace
+├── Jenkinsfile
+├── pom.xml
+├── src/
+├── target/
+│   └── app.jar
+└── Dockerfile</code></pre>
+<p>when build is allocated to node based on label--&gt;build will first wait in build queue--&gt;jenkins will create workpsace for the build --&gt;where checked-out files and build operations can be handled.</p>
+<pre><code class="language-text">Node      = Machine
+Agent     = Jenkins worker running on the machine
+Executor  = Execution slot on that worker
+Workspace = Directory where the job performs its work</code></pre>
+<h2 id="build-queue">Build Queue</h2>
+<p>The build queue contains jobs waiting for an available executor.</p>
+<pre><code class="language-text">      run build
+       ↓
+New build request
+       ↓
+Jenkins checks matching agents based on labels
+       ↓
+Is an executor available on matched node?
+   ┌───────┴────────┐
+   │                │
+  Yes               No
+   │                │
+Run build      Put build in queue</code></pre>
+<p>build will in queue if :</p>
+<ul>
+<li>no matched labels agents</li>
+<li>matched labes agenta oare offline</li>
+<li>all executors in agent are busy</li>
+</ul>
+<h2 id="build-number">Build number</h2>
+<p>job is user cinfigured template --&gt; build is one execution of job --&gt; every execution of job receives a number</p>
+<p>BUILD_NUMBER is one of Jenkins’ automatically provided environment variables, access--&gt; ${BUILD_NUMBER} --&gt;gives current build num</p>
+<h2 id="build-history">BUILD HISTORY</h2>
+<p>Build history records previous pipeline executions.</p>
+<p>It can show:</p>
+<ul>
+<li>Build number</li>
+<li>Start time</li>
+<li>Duration</li>
+<li>Success or failure</li>
+<li>Console logs</li>
+<li>Git commit information</li>
+<li>Parameters used</li>
+<li>Test results</li>
+<li>Archived artifacts</li>
+<li>Person or event that triggered the build</li>
+</ul>
+<p>Common Jenkins results:</p>
+<pre><code class="language-text">SUCCESS  → All required steps completed
+FAILURE  → A required step failed
+UNSTABLE → Build completed, but issues such as test failures exist
+ABORTED  → Build was manually or automatically stopped</code></pre>
+<h2 id="troubleshooting">TROUBLESHOOTING</h2>
+<pre><code class="language-text">Latest deployment failed
+       ↓
+Open the build number
+       ↓
+Check console logs
+       ↓
+Find the failed stage and command</code></pre>
+<h2 id="artifact">ARTIFACT</h2>
+<p>artficat is output produced by build that you want to preserver</p>
+<ul>
+<li>java jar</li>
+<li>war file</li>
+<li>zip file</li>
+<li>terraform plan -no-color &gt; terraform-plan.txt storing plan as artifact</li>
+</ul>
+<pre><code class="language-text">Source code
+    ↓
+Maven build
+    ↓
+target/payment-service.jar      --&gt; The JAR file is the build artifact.</code></pre>
+<p>Archiving an artifact in Jenkins</p>
+<pre><code class="language-groovy">stage(&#x27;Archive&#x27;) {
+    steps {
+        archiveArtifacts artifacts: &#x27;target/*.jar&#x27;,
+                         fingerprint: true
+    }
+}</code></pre>
+<p>this copies the jar file from temp workspace storage to jenkins managed build storage,which can be downloaded from build later</p>
+<p>Workspace:Temporary working area used during execution.</p>
+<p>Artifact:Important output preserved after the execution.</p>
+<p>For small projects, artifacts may be archived directly in Jenkins.</p>
+<p>In production, teams often publish them to dedicated repositories:</p>
+<pre><code class="language-text">JAR/WAR     → Nexus or JFrog Artifactory
+Docker image → ECR, Docker Hub or another registry
+Helm chart   → OCI registry or chart repository</code></pre></section>
+<section class="chapter"><h1 class="file-title">learn/07-plugin.md</h1>
+<h1 id="jenkins-plugins-and-tools">Jenkins Plugins and Tools</h1>
+<h2 id="plugin-vs-tool">Plugin vs Tool</h2>
+<p>A plugin teaches Jenkins how to perform or integrate a task.---&gt; on docker controller</p>
+<p>A tool is the actual software that performs the task. ----&gt; on agents</p>
+<p>A Jenkins plugin extends Jenkins and provides integration, Pipeline steps, UI options, credential handling, triggers, or reporting. A tool is the actual executable installed on the agent, such as Maven, Docker, Git, Terraform, or kubectl. The plugin tells Jenkins how to coordinate the operation, while the tool performs the real work. A dedicated plugin is not always required because Jenkins can run tools directly through shell commands.</p>
+<h3 id="maven-example">Maven Example</h3>
+<ul>
+<li>Maven-related Jenkins plugin: Gives Jenkins Maven configuration, Pipeline integration, test-report support, and option</li>
+<li>mvn tool: The actual Maven executable, such as /opt/maven/bin/mvn, which compiles the application.</li>
+</ul>
+<h2 id="plugin-and-tool-comparison">Plugin and Tool Comparison</h2>
+<table>
+<thead><tr>
+<th>Plugin</th>
+<th>Tool</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Extends Jenkins functionality</td>
+<td>Performs the actual technical operation</td>
+</tr>
+<tr>
+<td>Usually installed on the Jenkins controller</td>
+<td>Usually installed on the agent</td>
+</tr>
+<tr>
+<td>Adds Pipeline steps, integrations, UI, credentials support, reports, triggers, etc.</td>
+<td>Provides executable commands such as <code>git</code>, <code>mvn</code>, <code>docker</code>, <code>terraform</code>, or <code>kubectl</code></td>
+</tr>
+<tr>
+<td>Examples: Git plugin, Docker Pipeline plugin, Kubernetes plugin</td>
+<td>Examples: Git CLI, Docker CLI, Maven, Terraform, kubectl</td>
+</tr>
+<tr>
+<td>Jenkins-specific software</td>
+<td>General external software</td>
+</tr>
+</tbody></table>
+<h2 id="why-jenkins-needs-plugins">Why Jenkins Needs Plugins</h2>
+<p>jenkins need plugins for:</p>
+<ul>
+<li>provide special Pipeline steps;</li>
+<li>manage credentials safely;</li>
+<li>connect Jenkins to external systems;</li>
+<li>create agents dynamically;</li>
+<li>publish reports;</li>
+<li>display results in the Jenkins UI;</li>
+<li>trigger jobs from GitHub or other platforms.</li>
+</ul>
+<h2 id="git-example">Git Example</h2>
+<h3 id="agent">Agent</h3>
+<ol>
+<li>install git</li>
+<li>git clone https://github.com/company/app.git</li>
+</ol>
+<p>The Git CLI performs the clone.</p>
+<h3 id="controller">Controller</h3>
+<p>The Git plugin allows Jenkins to:</p>
+<ul>
+<li>configure a Git repository in the job;</li>
+<li>use Jenkins credentials;</li>
+<li>poll the repository;</li>
+<li>perform checkout using checkout scm;</li>
+<li>record commit information;</li>
+<li>integrate with Pipeline jobs.</li>
+</ul>
+<pre><code class="language-text">Git
+Git plugin on controller
+        ↓
+Git CLI on agent
+        ↓
+Repository checkout</code></pre>
+<h2 id="maven-example-flow">Maven Example Flow</h2>
+<pre><code class="language-text">Maven
+Pipeline/job configuration
+        ↓
+Maven installed on agent
+        ↓
+mvn clean package</code></pre>
+<p>The Maven tool actually builds the application.</p>
+<h2 id="docker-example-flow">Docker Example Flow</h2>
+<pre><code class="language-text">Docker
+Docker Pipeline plugin
+        ↓
+Docker CLI/engine on agent
+        ↓
+Image build and push</code></pre>
+<h2 id="kubernetes-example-flow">Kubernetes Example Flow</h2>
+<pre><code class="language-text">Kubernetes
+Kubernetes plugin
+        ↓
+Creates dynamic Jenkins agent Pods
+        ↓
+Containers inside Pods contain Maven, Docker, kubectl, etc.</code></pre>
+<p>The Kubernetes plugin communicates with Kubernetes and creates agents. It does not automatically replace every tool needed inside those agents.</p>
+<h2 id="sonarqube-example-flow">SonarQube Example Flow</h2>
+<pre><code class="language-text">SonarQube
+SonarQube Jenkins plugin
+        ↓
+SonarScanner installed on agent
+        ↓
+Analysis sent to SonarQube server</code></pre>
+<ul>
+<li>Plugin: integrates Jenkins with the SonarQube server and quality gate.</li>
+<li>SonarScanner: scans the source code.</li>
+<li>SonarQube server: processes and displays the results.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<p>tool configuration is stored on the Jenkins controller, but the actual tool is installed or used on the machine where the build runs—usually the agent.</p>
+<pre><code class="language-text">Jenkins Controller
+Manage Jenkins → Tools
+        │
+        │ Stores tool name, version and installer
+        ▼
+Jenkins Agent
+Maven / JDK / Gradle / NodeJS runs here
+        │
+        ▼
+Build executes</code></pre>
+<p>In Manage Jenkins → Tools, you configure:</p>
+<ul>
+<li>Name: Maven-3.9</li>
+<li>Version: Maven 3.9.x</li>
+<li>Install automatically: Enabled</li>
+</ul>
+<h3 id="pipeline">Pipeline</h3>
+<pre><code class="language-groovy">pipeline {
+    agent {
+        label &#x27;AGENT-1&#x27;
+    }
+
+    tools {
+        maven &#x27;Maven-3.9&#x27;
+    }
+
+    stages {
+        stage(&#x27;Build&#x27;) {
+            steps {
+                sh &#x27;mvn clean package&#x27;
+            }
+        }
+    }
+}</code></pre>
+<p>Because the job runs on AGENT-1, Jenkins makes Maven available on AGENT-1, not just on the controller. Tools used in a Pipeline must first be defined under Manage Jenkins → Tools.</p>
+<h2 id="two-possible-configurations">Two Possible Configurations</h2>
+<h3 id="1-install-automatically-enabled">1. Install automatically enabled</h3>
+<pre><code class="language-text">Controller stores configuration
+        ↓
+Job starts on Agent-1
+        ↓
+Jenkins downloads Maven/JDK/Gradle on Agent-1
+        ↓
+Tool runs on Agent-1</code></pre>
+<p>The first build may download the tool. Later builds reuse the installed copy.</p>
+<h3 id="2-install-automatically-disabled">2. Install automatically disabled</h3>
+<p>You provide a path:</p>
+<pre><code class="language-text">MAVEN_HOME = /opt/maven</code></pre>
+<p>Then Maven must already exist on the machine where the job runs:</p>
+<pre><code class="language-text">/opt/maven/bin/mvn</code></pre>
+<p>For an agent build, that path must exist on the agent. A path existing only on the controller will not help the agent.</p>
+<h2 id="real-company-example">Real Company Example</h2>
+<p>Suppose a Jenkins agent must:</p>
+<ul>
+<li>clone code;</li>
+<li>run Maven;</li>
+<li>build a Docker image;</li>
+<li>push it to ECR;</li>
+<li>deploy it to EKS.</li>
+</ul>
+<p>The agent may need:</p>
+<ul>
+<li>Git</li>
+<li>Java</li>
+<li>Maven</li>
+<li>Docker</li>
+<li>AWS CLI</li>
+<li>kubectl</li>
+<li>Helm</li>
+</ul>
+<p>Jenkins may use plugins such as:</p>
+<ul>
+<li>Git plugin</li>
+<li>Pipeline plugin</li>
+<li>Credentials Binding plugin</li>
+<li>Docker Pipeline plugin</li>
+<li>Kubernetes plugin</li>
+<li>AWS-related integration plugin</li>
+</ul>
+<p>Flow:</p>
+<pre><code class="language-text">Developer pushes code
+        ↓
+GitHub webhook/plugin triggers Jenkins
+        ↓
+Git plugin checks out code using Git CLI
+        ↓
+Maven tool builds the application
+        ↓
+Docker tool builds the image
+        ↓
+AWS CLI pushes image to ECR
+        ↓
+Helm/kubectl deploys to EKS</code></pre>
+<h2 id="do-not-install-unnecessary-plugins">Do Not Install Unnecessary Plugins</h2>
+<p>A good Jenkins practice is:</p>
+<ul>
+<li>Use a plugin when it provides useful Jenkins integration.</li>
+<li>Use shell commands when a normal CLI is sufficient.</li>
+</ul>
+<p>Too many plugins can cause:</p>
+<ul>
+<li>security vulnerabilities;</li>
+<li>dependency conflicts;</li>
+<li>Jenkins upgrade problems;</li>
+<li>controller performance issues;</li>
+<li>additional maintenance work.</li>
+</ul>
+<p>A Jenkins plugin extends Jenkins and provides integration, Pipeline steps, UI options, credential handling, triggers, or reporting. A tool is the actual executable installed on the agent, such as Maven, Docker, Git, Terraform, or kubectl. The plugin tells Jenkins how to coordinate the operation, while the tool performs the real work. A dedicated plugin is not always required because Jenkins can run tools directly through shell commands.</p>
+<p>sh &#x27;terraform plan&#x27; Jenkins is only asking the agent’s operating system to execute the command.</p>
+<p>The Jenkins agent must have Terraform installed:  terraform --version</p>
+<p><strong>Pipeline plugin provides the sh step</strong>, but the external tool performs the operation.</p></section>
+<section class="chapter"><h1 class="file-title">learn/08-example.md</h1>
+<h1 id="jenkins-plugin-example">Jenkins Plugin Example</h1>
+<h2 id="complete-pipeline-example">Complete Pipeline Example</h2>
+<pre><code class="language-groovy">pipeline {
+    agent {
+        label &#x27;linux-agent&#x27;
+    }
+
+    triggers {
+        githubPush()
+    }
+
+    stages {
+        stage(&#x27;Checkout&#x27;) {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage(&#x27;Build and Test&#x27;) {
+            steps {
+                sh &#x27;mvn clean test package&#x27;
+            }
+        }
+
+        stage(&#x27;Test Report&#x27;) {
+            steps {
+                junit &#x27;target/surefire-reports/*.xml&#x27;
+            }
+        }
+
+        stage(&#x27;Docker Build&#x27;) {
+            steps {
+                sh &#x27;docker build -t company/app:${BUILD_NUMBER} .&#x27;
+            }
+        }
+
+        stage(&#x27;Docker Push&#x27;) {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: &#x27;docker-registry-credentials&#x27;,
+                        usernameVariable: &#x27;DOCKER_USER&#x27;,
+                        passwordVariable: &#x27;DOCKER_PASSWORD&#x27;
+                    )
+                ]) {
+                    sh &#x27;&#x27;&#x27;
+                        echo &quot;$DOCKER_PASSWORD&quot; |
+                        docker login \
+                          --username &quot;$DOCKER_USER&quot; \
+                          --password-stdin \
+                          registry.example.com
+
+                        docker tag company/app:${BUILD_NUMBER} \
+                          registry.example.com/company/app:${BUILD_NUMBER}
+
+                        docker push \
+                          registry.example.com/company/app:${BUILD_NUMBER}
+                    &#x27;&#x27;&#x27;
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: &#x27;target/*.jar&#x27;,
+                             allowEmptyArchive: true
+        }
+    }
+}</code></pre>
+<h2 id="what-this-pipeline-does">What This Pipeline Does</h2>
+<p>This pipeline:</p>
+<ul>
+<li>runs on a Jenkins agent with the label <code>linux-agent</code></li>
+<li>starts automatically when GitHub sends a push event</li>
+<li>checks out code using the Git repo details configured in Jenkins job UI</li>
+<li>builds and tests the application using Maven</li>
+<li>publishes JUnit test reports in Jenkins</li>
+<li>builds a Docker image</li>
+<li>logs in to a private registry using Jenkins credentials</li>
+<li>pushes the Docker image</li>
+<li>archives the generated JAR file</li>
+</ul>
+<h2 id="stage-explanation">Stage Explanation</h2>
+<table>
+<thead><tr>
+<th>Pipeline part</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>agent { label &#x27;linux-agent&#x27; }</code></td>
+<td>Runs the job on an agent that has the <code>linux-agent</code> label.</td>
+</tr>
+<tr>
+<td><code>githubPush()</code></td>
+<td>Starts the job when code is pushed to GitHub.</td>
+</tr>
+<tr>
+<td><code>checkout scm</code></td>
+<td>Checks out the same Git repo, branch, and credentials configured in the Jenkins job UI.</td>
+</tr>
+<tr>
+<td><code>sh &#x27;mvn clean test package&#x27;</code></td>
+<td>Runs Maven to clean, test, and package the application.</td>
+</tr>
+<tr>
+<td><code>junit &#x27;target/surefire-reports/*.xml&#x27;</code></td>
+<td>Reads Maven test XML files and shows test results in Jenkins.</td>
+</tr>
+<tr>
+<td><code>docker build</code></td>
+<td>Builds a Docker image using the Docker tool on the agent.</td>
+</tr>
+<tr>
+<td><code>withCredentials</code></td>
+<td>Safely injects registry username and password into the shell step.</td>
+</tr>
+<tr>
+<td><code>docker login</code></td>
+<td>Logs in to the private Docker registry.</td>
+</tr>
+<tr>
+<td><code>docker tag</code></td>
+<td>Creates the final registry image tag.</td>
+</tr>
+<tr>
+<td><code>docker push</code></td>
+<td>Pushes the image to the registry.</td>
+</tr>
+<tr>
+<td><code>archiveArtifacts</code></td>
+<td>Saves the generated JAR file in Jenkins build history.</td>
+</tr>
+</tbody></table>
+<h2 id="what-is-required-on-the-agent">What Is Required On The Agent</h2>
+<p>The agent must have the tools that actually run the commands:</p>
+<ul>
+<li>Git</li>
+<li>Java</li>
+<li>Maven</li>
+<li>Docker CLI</li>
+<li>access to a Docker engine</li>
+</ul>
+<p>Even when Jenkins uses <code>sh</code>, the required tool must be installed on the agent.</p>
+<h2 id="jenkins-ui-job-configuration">Jenkins UI Job Configuration</h2>
+<p>In a real Pipeline job, these details are usually given in Jenkins UI:</p>
+<table>
+<thead><tr>
+<th>Jenkins UI field</th>
+<th>Example value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Job type</td>
+<td>Pipeline</td>
+</tr>
+<tr>
+<td>Definition</td>
+<td>Pipeline script from SCM</td>
+</tr>
+<tr>
+<td>SCM</td>
+<td>Git</td>
+</tr>
+<tr>
+<td>Repository URL</td>
+<td><code>https://github.com/company/payment-service.git</code></td>
+</tr>
+<tr>
+<td>Credentials</td>
+<td><code>github-credentials</code></td>
+</tr>
+<tr>
+<td>Branch</td>
+<td><code>*/main</code></td>
+</tr>
+<tr>
+<td>Script Path</td>
+<td><code>Jenkinsfile</code></td>
+</tr>
+</tbody></table>
+<p>Because these values are already configured in Jenkins UI, the Jenkinsfile uses:</p>
+<pre><code class="language-groovy">checkout scm</code></pre>
+<p>Do not repeat repo URL, branch, and credentials again inside the Jenkinsfile unless you need a custom checkout or a second repository.</p>
+<h2 id="production-real-world-example">Production Real World Example</h2>
+<p>Example: payment service deployment pipeline.</p>
+<pre><code class="language-text">Developer pushes code to main
+        ↓
+GitHub webhook triggers Jenkins job
+        ↓
+Jenkins uses checkout scm
+        ↓
+Maven runs unit tests and creates JAR
+        ↓
+JUnit plugin publishes test report
+        ↓
+Docker builds image with BUILD_NUMBER tag
+        ↓
+Jenkins credentials provide registry login
+        ↓
+Docker pushes image to ECR/private registry
+        ↓
+Deployment stage can update Kubernetes using Helm or kubectl
+        ↓
+Jenkins archives JAR/test result evidence</code></pre>
+<p>In production, Jenkinsfile keeps the build logic, but Jenkins UI/job configuration stores the SCM source details.</p>
+<h2 id="what-plugins-provide">What Plugins Provide</h2>
+<table>
+<thead><tr>
+<th>Plugin</th>
+<th>What Jenkins gets from it</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Git plugin</td>
+<td>Git checkout step, branch selection, repository configuration, credentials support.</td>
+</tr>
+<tr>
+<td>Credentials Binding plugin</td>
+<td>Securely supplies username, password, tokens, or secrets to the build.</td>
+</tr>
+<tr>
+<td>JUnit plugin</td>
+<td>Converts test XML files into Jenkins test reports.</td>
+</tr>
+<tr>
+<td>GitHub integration plugin</td>
+<td>Starts the job when GitHub sends a webhook.</td>
+</tr>
+<tr>
+<td>Pipeline plugins</td>
+<td>Provide pipeline syntax such as <code>pipeline</code>, <code>stage</code>, <code>steps</code>, and <code>sh</code>.</td>
+</tr>
+</tbody></table>
+<h2 id="plugin-versus-tool-in-this-example">Plugin Versus Tool In This Example</h2>
+<table>
+<thead><tr>
+<th>Operation</th>
+<th>Plugin responsibility</th>
+<th>Tool responsibility</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Checkout code</td>
+<td>Uses SCM details from Jenkins job UI</td>
+<td>Git CLI downloads code</td>
+</tr>
+<tr>
+<td>Maven build</td>
+<td>May configure or select Maven</td>
+<td>Maven compiles and packages code</td>
+</tr>
+<tr>
+<td>Run tests</td>
+<td>Jenkins starts the command</td>
+<td>Maven executes tests</td>
+</tr>
+<tr>
+<td>Show test report</td>
+<td>JUnit plugin displays results</td>
+<td>Maven generates XML result files</td>
+</tr>
+<tr>
+<td>Docker login</td>
+<td>Credentials plugin securely supplies secrets</td>
+<td>Docker CLI performs login</td>
+</tr>
+<tr>
+<td>Docker build</td>
+<td>Jenkins runs the shell step</td>
+<td>Docker engine builds the image</td>
+</tr>
+<tr>
+<td>Docker push</td>
+<td>Jenkins runs the shell step</td>
+<td>Docker CLI pushes the image</td>
+</tr>
+<tr>
+<td>GitHub push</td>
+<td>Plugin/webhook starts the job</td>
+<td>Build tools run after the job starts</td>
+</tr>
+</tbody></table>
+<h2 id="easy-sentence-to-remember">Easy Sentence To Remember</h2>
+<p>A tool does the work.</p>
+<p>A plugin helps Jenkins control, automate, secure, trigger, configure, or display that work.</p></section>
+<section class="chapter"><h1 class="file-title">learn/09-environment_variable.md</h1>
+<h1 id="jenkins-environment-variables">Jenkins Environment Variables</h1>
+<p>Environment variables are named values available inside a Jenkins Pipeline.</p>
+<p>Jenkins provides some default variables automatically, and we can also create custom variables using the <code>environment</code> block.</p>
+<h2 id="default-jenkins-environment-variables">Default Jenkins Environment Variables</h2>
+<p>Common variables Jenkins provides automatically:</p>
+<table>
+<thead><tr>
+<th>Variable</th>
+<th>Meaning</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>BUILD_NUMBER</code></td>
+<td>Current build number</td>
+</tr>
+<tr>
+<td><code>BUILD_ID</code></td>
+<td>Current build ID</td>
+</tr>
+<tr>
+<td><code>BUILD_URL</code></td>
+<td>URL of the current build</td>
+</tr>
+<tr>
+<td><code>JOB_NAME</code></td>
+<td>Name of the Jenkins job</td>
+</tr>
+<tr>
+<td><code>WORKSPACE</code></td>
+<td>Workspace directory used by the build</td>
+</tr>
+<tr>
+<td><code>JENKINS_URL</code></td>
+<td>Jenkins server URL</td>
+</tr>
+<tr>
+<td><code>NODE_NAME</code></td>
+<td>Node or agent name where the build is running</td>
+</tr>
+<tr>
+<td><code>EXECUTOR_NUMBER</code></td>
+<td>Executor slot used by the build</td>
+</tr>
+</tbody></table>
+<p>Example:</p>
+<pre><code class="language-groovy">pipeline {
+    agent {
+        label &#x27;AGENT-1&#x27;
+    }
+
+    stages {
+        stage(&#x27;Information&#x27;) {
+            steps {
+                echo &quot;Job: ${env.JOB_NAME}&quot;
+                echo &quot;Build: ${env.BUILD_NUMBER}&quot;
+                echo &quot;Workspace: ${env.WORKSPACE}&quot;
+            }
+        }
+    }
+}</code></pre>
+<p>Jenkins exposes Pipeline environment variables using the global <code>env</code> object.</p>
+<h2 id="custom-environment-variables">Custom Environment Variables</h2>
+<p>Custom variables are defined inside the <code>environment</code> block.</p>
+<p>Correct example:</p>
+<pre><code class="language-groovy">pipeline {
+    agent {
+        label &quot;AGENT-1&quot;
+    }
+
+    environment {
+        PROJECT = &#x27;roboshop&#x27;
+        ENVIRONMENT = &#x27;dev&#x27;
+        COMPONENT = &#x27;env&#x27;
+    }
+
+    stages {
+        stage(&#x27;stage-env&#x27;) {
+            steps {
+                echo &quot;project name is ${PROJECT}&quot;
+                echo &quot;project deployed in ${ENVIRONMENT}&quot;
+                echo &quot;component ${COMPONENT} deployed in ${ENVIRONMENT}&quot;
+            }
+        }
+    }
+}</code></pre>
+<h2 id="important-correction">Important Correction</h2>
+<p>This is wrong:</p>
+<pre><code class="language-groovy">echo &quot;component ${COMPONENT} deployed in ${ENVIRONMNET}&quot;</code></pre>
+<p>This is correct:</p>
+<pre><code class="language-groovy">echo &quot;component ${COMPONENT} deployed in ${ENVIRONMENT}&quot;</code></pre>
+<p>Variable names must match exactly.</p>
+<p><code>ENVIRONMNET</code> is not the same as <code>ENVIRONMENT</code>.</p>
+<h2 id="avoid-extra-spaces-in-values">Avoid Extra Spaces In Values</h2>
+<p>This stores spaces inside the value:</p>
+<pre><code class="language-groovy">PROJECT = &#x27; roboshop &#x27;</code></pre>
+<p>Better:</p>
+<pre><code class="language-groovy">PROJECT = &#x27;roboshop&#x27;</code></pre>
+<h2 id="environment-variable-scope">Environment Variable Scope</h2>
+<p>Environment variables can be defined globally for the complete pipeline or inside an individual stage.</p>
+<h3 id="pipeline-level-variable">Pipeline-Level Variable</h3>
+<pre><code class="language-groovy">pipeline {
+    agent any
+
+    environment {
+        APP_NAME = &#x27;frontend&#x27;
+    }
+
+    stages {
+        stage(&#x27;Build&#x27;) {
+            steps {
+                echo &quot;Application: ${APP_NAME}&quot;
+            }
+        }
+    }
+}</code></pre>
+<p>Available to all stages.</p>
+<h3 id="stage-level-variable">Stage-Level Variable</h3>
+<pre><code class="language-groovy">pipeline {
+    agent any
+
+    stages {
+        stage(&#x27;Deploy&#x27;) {
+            environment {
+                ENVIRONMENT = &#x27;production&#x27;
+            }
+
+            steps {
+                echo &quot;Deploying to ${ENVIRONMENT}&quot;
+            }
+        }
+    }
+}</code></pre>
+<p>Available only inside that stage.</p>
+<h2 id="easy-sentence-to-remember">Easy Sentence To Remember</h2>
+<p>Use Jenkins default variables for build information.</p>
+<p>Use custom environment variables for values your pipeline needs, such as project name, environment name, region, or component.</p></section>
+<section class="chapter"><h1 class="file-title">learn/10-parameter.md</h1>
+<h1 id="jenkins-parameters">Jenkins Parameters</h1>
+<p>Parameters are values supplied when starting a build.</p>
+<p>They allow the same pipeline to behave differently without changing the Jenkinsfile.</p>
+<p>Example use cases:</p>
+<ul>
+<li>deploy to <code>dev</code>, <code>qa</code>, or <code>prod</code></li>
+<li>choose a Docker image tag</li>
+<li>decide whether to run tests</li>
+<li>choose build or deploy action</li>
+</ul>
+<h2 id="common-parameter-types">Common Parameter Types</h2>
+<table>
+<thead><tr>
+<th>Parameter type</th>
+<th>Use case</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td>Free text input, such as image tag or branch name</td>
+</tr>
+<tr>
+<td><code>choice</code></td>
+<td>Dropdown list, such as <code>dev</code>, <code>qa</code>, <code>prod</code></td>
+</tr>
+<tr>
+<td><code>booleanParam</code></td>
+<td>Checkbox, such as run tests or skip deployment</td>
+</tr>
+<tr>
+<td><code>password</code></td>
+<td>Hidden value input</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>Multi-line input</td>
+</tr>
+</tbody></table>
+<h2 id="complete-pipeline-example">Complete Pipeline Example</h2>
+<pre><code class="language-groovy">pipeline {
+    agent {
+        label &#x27;AGENT-1&#x27;
+    }
+
+    parameters {
+        choice(
+            name: &#x27;ENVIRONMENT&#x27;,
+            choices: [&#x27;dev&#x27;, &#x27;qa&#x27;, &#x27;prod&#x27;],
+            description: &#x27;Select deployment environment&#x27;
+        )
+
+        string(
+            name: &#x27;IMAGE_TAG&#x27;,
+            defaultValue: &#x27;latest&#x27;,
+            description: &#x27;Docker image version&#x27;
+        )
+
+        booleanParam(
+            name: &#x27;RUN_TESTS&#x27;,
+            defaultValue: true,
+            description: &#x27;Run unit tests&#x27;
+        )
+    }
+
+    stages {
+        stage(&#x27;Display Parameters&#x27;) {
+            steps {
+                echo &quot;Environment: ${params.ENVIRONMENT}&quot;
+                echo &quot;Image tag: ${params.IMAGE_TAG}&quot;
+                echo &quot;Run tests: ${params.RUN_TESTS}&quot;
+            }
+        }
+
+        stage(&#x27;Test&#x27;) {
+            when {
+                expression {
+                    return params.RUN_TESTS
+                }
+            }
+
+            steps {
+                sh &#x27;mvn test&#x27;
+            }
+        }
+
+        stage(&#x27;Deploy&#x27;) {
+            steps {
+                echo &quot;Deploying image ${params.IMAGE_TAG} to ${params.ENVIRONMENT}&quot;
+            }
+        }
+    }
+}</code></pre>
+<h2 id="how-it-works-in-jenkins-ui">How It Works In Jenkins UI</h2>
+<p>After parameters are defined, Jenkins shows <strong>Build with Parameters</strong> instead of only <strong>Build Now</strong>.</p>
+<p>The user can select or enter values before starting the build:</p>
+<table>
+<thead><tr>
+<th>Jenkins UI input</th>
+<th>Example value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>ENVIRONMENT</code></td>
+<td><code>dev</code></td>
+</tr>
+<tr>
+<td><code>IMAGE_TAG</code></td>
+<td><code>v1.2.3</code></td>
+</tr>
+<tr>
+<td><code>RUN_TESTS</code></td>
+<td>checked</td>
+</tr>
+</tbody></table>
+<p>During the build, Jenkins reads those values using:</p>
+<pre><code class="language-groovy">params.PARAMETER_NAME</code></pre>
+<p>Example:</p>
+<pre><code class="language-groovy">echo &quot;Deploying to ${params.ENVIRONMENT}&quot;</code></pre>
+<h2 id="production-real-world-example">Production Real World Example</h2>
+<p>Example: one Jenkins pipeline deploys the same application to different environments.</p>
+<pre><code class="language-text">Build with Parameters
+        ↓
+ENVIRONMENT = qa
+IMAGE_TAG   = v1.2.3
+RUN_TESTS   = true
+        ↓
+Jenkins checks out code
+        ↓
+Maven runs tests
+        ↓
+Docker image tag v1.2.3 is selected
+        ↓
+Pipeline deploys to qa</code></pre>
+<p>This avoids creating separate Jenkinsfiles for <code>dev</code>, <code>qa</code>, and <code>prod</code>.</p>
+<h2 id="parameters-versus-environment-variables">Parameters Versus Environment Variables</h2>
+<table>
+<thead><tr>
+<th>Parameters</th>
+<th>Environment variables</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Inputs provided to a build</td>
+<td>Values available during execution</td>
+</tr>
+<tr>
+<td>Selected by a user before the build starts</td>
+<td>Created automatically by Jenkins or manually in <code>environment</code> block</td>
+</tr>
+<tr>
+<td>Accessed using <code>params.NAME</code></td>
+<td>Accessed using <code>env.NAME</code> or <code>${NAME}</code></td>
+</tr>
+<tr>
+<td>Example: selected deployment environment</td>
+<td>Example: <code>BUILD_NUMBER</code>, <code>JOB_NAME</code>, <code>WORKSPACE</code></td>
+</tr>
+</tbody></table>
+<h2 id="important-notes">Important Notes</h2>
+<ul>
+<li>Use <code>params.NAME</code> when reading build parameters.</li>
+<li>Use <code>env.NAME</code> when reading Jenkins environment variables.</li>
+<li>Parameter names must match exactly.</li>
+<li>Parameters are useful when values change between builds.</li>
+<li>Environment variables are useful when values are fixed for the pipeline or generated by Jenkins.</li>
+</ul>
+<h2 id="easy-sentence-to-remember">Easy Sentence To Remember</h2>
+<p>Parameters are user inputs before the build starts.</p>
+<p>Environment variables are values available while the build is running.</p></section>
+<section class="chapter"><h1 class="file-title">learn/11-JENKINSHOME.md</h1>
+<h1 id="jenkins-home-directory-jenkins-home">Jenkins Home Directory - <code>$JENKINS_HOME</code></h1>
+<p><code>JENKINS_HOME</code> is the main directory where the Jenkins controller stores its persistent information.</p>
+<p>It can contain:</p>
+<pre><code class="language-text">JENKINS_HOME/
+├── config.xml
+├── credentials.xml
+├── jobs/
+├── builds/
+├── plugins/
+├── users/
+├── nodes/
+├── secrets/
+├── workspace/
+├── fingerprints/
+└── logs/</code></pre>
+<p>Jenkins describes <code>JENKINS_HOME</code> as the root directory used for configuration, build records and archived information.</p>
+<p>Common Linux package installations use:</p>
+<pre><code class="language-text">/var/lib/jenkins</code></pre>
+<p>The location depends on the installation method.</p>
+<h2 id="important-contents">Important Contents</h2>
+<h3 id="config-xml"><code>config.xml</code></h3>
+<p>Contains Jenkins global configuration.</p>
+<pre><code class="language-text">$JENKINS_HOME/config.xml</code></pre>
+<h3 id="jobs"><code>jobs/</code></h3>
+<p>Contains job configurations and job-related build information.</p>
+<pre><code class="language-text">$JENKINS_HOME/jobs/frontend-pipeline/</code></pre>
+<h3 id="plugins"><code>plugins/</code></h3>
+<p>Contains installed Jenkins plugins.</p>
+<pre><code class="language-text">$JENKINS_HOME/plugins/</code></pre>
+<p>Jenkins stores downloaded plugins in this area, generally using <code>.jpi</code> files.</p>
+<h3 id="users"><code>users/</code></h3>
+<p>Contains Jenkins user information.</p>
+<h3 id="secrets"><code>secrets/</code></h3>
+<p>Contains sensitive internal Jenkins data.</p>
+<p>Do not manually edit, expose or copy this directory insecurely.</p>
+<h3 id="workspace"><code>workspace/</code></h3>
+<p>Contains job working directories when workspaces are located on the controller.</p>
+<p>Agent workspaces are normally stored on their respective agent machines.</p>
+<h3 id="builds"><code>builds/</code></h3>
+<p>Contains build records, depending on the job structure.</p>
+<pre><code class="language-text">builds/
+└── 45/
+    ├── build.xml
+    ├── log
+    └── archive/</code></pre>
+<h2 id="why-jenkins-home-is-important">Why <code>$JENKINS_HOME</code> Is Important</h2>
+<p>If it is lost without a backup, you may lose:</p>
+<ul>
+<li>Job configurations</li>
+<li>Credentials</li>
+<li>Plugins</li>
+<li>Users</li>
+<li>Build history</li>
+<li>Jenkins configuration</li>
+<li>Archived artifacts</li>
+<li>Agent configuration</li>
+</ul>
+<p>A backup of the complete <code>$JENKINS_HOME</code> can preserve the Jenkins controller for recovery, although production backup strategies may exclude safely reproducible data to reduce backup size.</p></section>
+<section class="chapter"><h1 class="file-title">learn/12-REAL-example.md</h1>
+<h1 id="real-jenkins-pipeline-flow">Real Jenkins Pipeline Flow</h1>
+<p>This example shows what happens in a real Jenkins pipeline when a developer pushes code to GitHub.</p>
+<p>Example application:</p>
+<pre><code class="language-text">Repository: https://github.com/company/roboshop-frontend.git
+Branch: main
+Jenkins job: roboshop-frontend
+Agent label: AGENT-1
+Build number: #56</code></pre>
+<h2 id="jenkins-job-configuration">Jenkins Job Configuration</h2>
+<p>In Jenkins UI, configure the job like this:</p>
+<table>
+<thead><tr>
+<th>Jenkins UI field</th>
+<th>Example value</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Job type</td>
+<td>Pipeline</td>
+</tr>
+<tr>
+<td>Definition</td>
+<td>Pipeline script from SCM</td>
+</tr>
+<tr>
+<td>SCM</td>
+<td>Git</td>
+</tr>
+<tr>
+<td>Repository URL</td>
+<td><code>https://github.com/company/roboshop-frontend.git</code></td>
+</tr>
+<tr>
+<td>Branch</td>
+<td><code>*/main</code></td>
+</tr>
+<tr>
+<td>Trigger</td>
+<td>GitHub hook trigger</td>
+</tr>
+<tr>
+<td>Agent label in Jenkinsfile</td>
+<td><code>AGENT-1</code></td>
+</tr>
+</tbody></table>
+<p>In GitHub app repo, configure webhook:</p>
+<pre><code class="language-text">Repository Settings → Webhooks
+Payload URL: https://&lt;jenkins-ip&gt;/github-webhook/</code></pre>
+<h2 id="end-to-end-flow">End-To-End Flow</h2>
+<pre><code class="language-text">Developer pushes code to GitHub
+        ↓
+GitHub webhook sends request to Jenkins controller
+        ↓
+Jenkins controller identifies the matching job
+        ↓
+Jenkins creates Build #56
+        ↓
+Build enters the queue
+        ↓
+Jenkins finds an online agent with label AGENT-1
+        ↓
+Jenkins allocates a free executor
+        ↓
+Jenkins creates or reuses the workspace on the agent
+        ↓
+Source code is checked out into the workspace
+        ↓
+Pipeline stages run
+        ↓
+Results are recorded in build history
+        ↓
+Executor becomes free for the next build</code></pre>
+<h2 id="step-by-step-explanation">Step-By-Step Explanation</h2>
+<h3 id="1-developer-pushes-code">1. Developer Pushes Code</h3>
+<p>The developer pushes code to the application repository:</p>
+<pre><code class="language-bash">git push origin main</code></pre>
+<h3 id="2-github-sends-webhook">2. GitHub Sends Webhook</h3>
+<p>GitHub sends an HTTP request to Jenkins:</p>
+<pre><code class="language-text">POST https://jenkins.example.com/github-webhook/</code></pre>
+<p>The webhook tells Jenkins:</p>
+<pre><code class="language-text">Repository changed
+Branch: main
+Commit: abc123
+Author: Jansi</code></pre>
+<h3 id="3-jenkins-identifies-the-job">3. Jenkins Identifies The Job</h3>
+<p>The Jenkins controller checks jobs configured with the GitHub webhook trigger.</p>
+<p>It compares the webhook repository and branch with the Jenkins job SCM configuration.</p>
+<pre><code class="language-text">Webhook repository: company/roboshop-frontend
+                    ↓ matches
+Jenkins job repository: company/roboshop-frontend</code></pre>
+<p>Jenkins identifies the matching job:</p>
+<pre><code class="language-text">roboshop-frontend</code></pre>
+<h3 id="4-jenkins-creates-a-build">4. Jenkins Creates A Build</h3>
+<p>Jenkins creates a new build execution:</p>
+<pre><code class="language-text">roboshop-frontend #56</code></pre>
+<p>The job is the permanent configuration.</p>
+<p>The build is one execution of that job.</p>
+<h3 id="5-build-enters-the-queue">5. Build Enters The Queue</h3>
+<p>The build waits until Jenkins finds a suitable agent and executor.</p>
+<pre><code class="language-text">Queue item:
+Job: roboshop-frontend
+Build: #56
+Required label: AGENT-1</code></pre>
+<h3 id="6-jenkins-finds-eligible-agents">6. Jenkins Finds Eligible Agents</h3>
+<p>Jenkins evaluates connected nodes:</p>
+<ul>
+<li>Does the label match the required agent label?</li>
+<li>Is the matching agent online?</li>
+<li>Is the node accepting tasks?</li>
+<li>Is an executor available?</li>
+<li>Are scheduling restrictions satisfied?</li>
+</ul>
+<h3 id="7-jenkins-allocates-an-executor">7. Jenkins Allocates An Executor</h3>
+<p>If an agent has a free executor, Jenkins assigns the build to it.</p>
+<p>Example:</p>
+<pre><code class="language-text">AGENT-1 / Executor 1</code></pre>
+<h3 id="8-jenkins-creates-or-reuses-workspace">8. Jenkins Creates Or Reuses Workspace</h3>
+<p>Jenkins prepares a workspace on the selected agent.</p>
+<p>Example:</p>
+<pre><code class="language-text">/home/ec2-user/jenkins/workspace/roboshop-frontend</code></pre>
+<p>The <code>agent</code> directive causes Jenkins to queue the work, allocate an executor, and allocate a workspace.</p>
+<h3 id="9-code-is-checked-out">9. Code Is Checked Out</h3>
+<p>For a Pipeline job configured from Jenkins UI, the Jenkinsfile normally uses:</p>
+<pre><code class="language-groovy">checkout scm</code></pre>
+<p>The actual Git operation runs on the agent:</p>
+<pre><code class="language-bash">git clone https://github.com/company/roboshop-frontend.git
+git checkout abc123</code></pre>
+<h3 id="10-pipeline-stages-run">10. Pipeline Stages Run</h3>
+<p>Example stages:</p>
+<pre><code class="language-text">Checkout
+Build
+Test
+Docker Build
+Docker Push
+Deploy</code></pre>
+<p>Example commands:</p>
+<pre><code class="language-bash">npm install
+npm test
+docker build -t frontend:56 .
+docker push &lt;account&gt;.dkr.ecr.us-east-1.amazonaws.com/frontend:56</code></pre>
+<h3 id="11-console-output-goes-back-to-controller">11. Console Output Goes Back To Controller</h3>
+<p>Commands run on the agent, but logs are shown in Jenkins UI.</p>
+<pre><code class="language-text">Agent command output
+        ↓
+Jenkins Remoting
+        ↓
+Controller
+        ↓
+Console Output page</code></pre>
+<h3 id="12-results-are-recorded">12. Results Are Recorded</h3>
+<p>The controller records build details:</p>
+<pre><code class="language-text">Build status: SUCCESS
+Duration: 6 minutes
+Build number: 56
+Commit: abc123
+Agent: AGENT-1</code></pre>
+<h3 id="13-executor-becomes-free">13. Executor Becomes Free</h3>
+<p>After the build finishes:</p>
+<pre><code class="language-text">AGENT-1 / Executor 1 = Idle</code></pre>
+<p>The next eligible queued task can use it.</p>
+<h2 id="controller-versus-agent">Controller Versus Agent</h2>
+<table>
+<thead><tr>
+<th>Jenkins part</th>
+<th>Responsibility</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Controller</td>
+<td>Receives webhook, identifies job, creates build, manages queue, records result</td>
+</tr>
+<tr>
+<td>Agent</td>
+<td>Checks out code, runs build/test/deploy commands, uses workspace</td>
+</tr>
+<tr>
+<td>Executor</td>
+<td>Runs one build at a time on the agent</td>
+</tr>
+<tr>
+<td>Workspace</td>
+<td>Directory where code and build files exist during execution</td>
+</tr>
+</tbody></table>
+<h2 id="easy-sentence-to-remember">Easy Sentence To Remember</h2>
+<p>Controller decides what should run.</p>
+<p>Agent executes the work.</p>
+<p>Executor is the slot.</p>
+<p>Workspace is the directory.</p></section>
+<section class="chapter"><h1 class="file-title">learn/13-withCredentials.md</h1>
+<h1 id="jenkins-withcredentials">Jenkins withCredentials</h1>
+<h2 id="what-is-withcredentials">What Is withCredentials?</h2>
+<p><code>withCredentials</code> is a Jenkins Pipeline step used to temporarily read credentials stored in Jenkins and expose them as environment variables.</p>
+<p>We use it so secrets are not hard-coded directly inside the <code>Jenkinsfile</code>.</p>
+<p>Examples of secrets:</p>
+<ul>
+<li>Docker Hub username and password</li>
+<li>GitHub token</li>
+<li>AWS access key and secret key</li>
+<li>SonarQube token</li>
+<li>SSH private key</li>
+</ul>
+<h2 id="where-credentials-are-stored">Where Credentials Are Stored</h2>
+<p>Credentials are first stored in Jenkins:</p>
+<pre><code class="language-text">Manage Jenkins
+        |
+        v
+Credentials
+        |
+        v
+Add Credentials
+        |
+        v
+Each credential receives an ID</code></pre>
+<p>Jenkins stores credentials encrypted on the controller.</p>
+<p>The <code>Jenkinsfile</code> uses only the credential ID, not the real secret value.</p>
+<h2 id="docker-login-example">Docker Login Example</h2>
+<p>In Jenkins Credentials, assume we created this credential:</p>
+<pre><code class="language-text">Credential ID: dockerhub-creds
+Type: Username with password</code></pre>
+<p>Pipeline example:</p>
+<pre><code class="language-groovy">stage(&#x27;Docker Login&#x27;) {
+    steps {
+        withCredentials([
+            usernamePassword(
+                credentialsId: &#x27;dockerhub-creds&#x27;,
+                usernameVariable: &#x27;DOCKER_USER&#x27;,
+                passwordVariable: &#x27;DOCKER_PASSWORD&#x27;
+            )
+        ]) {
+            sh &#x27;&#x27;&#x27;
+                echo &quot;$DOCKER_PASSWORD&quot; |
+                docker login -u &quot;$DOCKER_USER&quot; --password-stdin
+            &#x27;&#x27;&#x27;
+        }
+    }
+}</code></pre>
+<h2 id="how-it-works">How It Works</h2>
+<p>Inside the <code>withCredentials</code> block:</p>
+<ul>
+<li><code>DOCKER_USER</code> contains the Docker Hub username.</li>
+<li><code>DOCKER_PASSWORD</code> contains the Docker Hub password.</li>
+<li>Jenkins makes these variables available only inside the block.</li>
+</ul>
+<p>After the block finishes, those variables should not be used.</p>
+<h2 id="why-this-is-better">Why This Is Better</h2>
+<p>Bad practice:</p>
+<pre><code class="language-groovy">sh &#x27;docker login -u myuser -p mypassword&#x27;</code></pre>
+<p>Good practice:</p>
+<pre><code class="language-groovy">withCredentials([
+    usernamePassword(
+        credentialsId: &#x27;dockerhub-creds&#x27;,
+        usernameVariable: &#x27;DOCKER_USER&#x27;,
+        passwordVariable: &#x27;DOCKER_PASSWORD&#x27;
+    )
+]) {
+    sh &#x27;echo &quot;$DOCKER_PASSWORD&quot; | docker login -u &quot;$DOCKER_USER&quot; --password-stdin&#x27;
+}</code></pre>
+<h2 id="stage-failure-behavior">Stage Failure Behavior</h2>
+<p>If a shell command inside a Jenkins stage fails with a non-zero exit code, Jenkins marks the stage as failed.</p>
+<p>Example:</p>
+<pre><code class="language-groovy">stage(&#x27;Build&#x27;) {
+    steps {
+        sh &#x27;mvn clean package&#x27;
+    }
+}</code></pre>
+<p>If <code>mvn clean package</code> fails, the <code>Build</code> stage fails.</p>
+<h2 id="short-summary">Short Summary</h2>
+<ul>
+<li>Store secrets in Jenkins Credentials.</li>
+<li>Use the credential ID in the <code>Jenkinsfile</code>.</li>
+<li>Use <code>withCredentials</code> to bind secrets temporarily to environment variables.</li>
+<li>Use the variables only inside the <code>withCredentials</code> block.</li>
+<li>Do not hard-code passwords, tokens, or keys in the pipeline.</li>
+</ul></section>
+<section class="chapter"><h1 class="file-title">learn/14-tools-ui.md</h1>
+<h1 id="jenkins-tools-ui">Jenkins Tools UI</h1>
+<h2 id="what-is-tools-ui">What Is Tools UI?</h2>
+<p><code>Manage Jenkins -&gt; Tools</code> is where we configure command-line tools Jenkins jobs can use.</p>
+<p>Examples:</p>
+<ul>
+<li>JDK</li>
+<li>Git</li>
+<li>Maven</li>
+<li>Gradle</li>
+<li>NodeJS</li>
+<li>Ant</li>
+</ul>
+<p>The tool is the real executable installed on the Jenkins controller or agent.</p>
+<p>Examples:</p>
+<ul>
+<li><code>git</code></li>
+<li><code>java</code></li>
+<li><code>mvn</code></li>
+<li><code>gradle</code></li>
+<li><code>node</code></li>
+<li><code>npm</code></li>
+</ul>
+<h2 id="plugin-ui-vs-tools-ui">Plugin UI vs Tools UI</h2>
+<p>Plugin UI is used to install extra Jenkins features.</p>
+<p>Tools UI is used to configure tool names, versions, and executable paths.</p>
+<p>Example:</p>
+<pre><code class="language-text">Install NodeJS plugin
+        |
+        v
+NodeJS section appears in Manage Jenkins -&gt; Tools
+        |
+        v
+Configure NodeJS name/version/path
+        |
+        v
+Use NodeJS in Jenkins job or Jenkinsfile</code></pre>
+<h2 id="why-tools-ui-is-used">Why Tools UI Is Used</h2>
+<p>Jenkins jobs run commands on the controller or agent machine.</p>
+<p>If Jenkins knows the tool location, it can use the configured tool.</p>
+<p>If Jenkins does not know the tool location, it tries to find the command from the system <code>PATH</code>.</p>
+<h2 id="what-if-executable-location-is-not-added">What If Executable Location Is Not Added?</h2>
+<p>If we do not add the executable location in Tools UI, Jenkins depends on the system <code>PATH</code>.</p>
+<p>Example:</p>
+<pre><code class="language-text">Manage Jenkins -&gt; Tools -&gt; Git installations</code></pre>
+<p>If no Git executable path is configured, Jenkins tries to run:</p>
+<pre><code class="language-bash">git</code></pre>
+<p>from the agent machine&#x27;s <code>PATH</code>.</p>
+<h2 id="three-possible-cases">Three Possible Cases</h2>
+<h3 id="1-tool-is-installed-and-available-in-path">1. Tool Is Installed And Available In PATH</h3>
+<p>The Jenkins job works.</p>
+<p>Example:</p>
+<pre><code class="language-bash">git --version</code></pre>
+<p>If this works on the Jenkins agent, Jenkins can also use Git.</p>
+<h3 id="2-tool-is-installed-but-not-available-in-path">2. Tool Is Installed But Not Available In PATH</h3>
+<p>The Jenkins job fails.</p>
+<p>Example errors:</p>
+<pre><code class="language-text">git: command not found</code></pre>
+<pre><code class="language-text">Cannot run program &quot;git&quot;</code></pre>
+<h3 id="3-tool-is-configured-in-tools-ui">3. Tool Is Configured In Tools UI</h3>
+<p>Jenkins uses the configured tool path or version instead of guessing from <code>PATH</code>.</p>
+<p>Example:</p>
+<pre><code class="language-text">Name: Git
+Path to Git executable: /usr/bin/git</code></pre>
+<h2 id="git-tool-example">Git Tool Example</h2>
+<p>Tools UI configuration:</p>
+<pre><code class="language-text">Manage Jenkins -&gt; Tools -&gt; Git installations
+
+Name: Git
+Path to Git executable: /usr/bin/git</code></pre>
+<p>Pipeline example:</p>
+<pre><code class="language-groovy">pipeline {
+    agent any
+
+    stages {
+        stage(&#x27;Check Git&#x27;) {
+            steps {
+                sh &#x27;git --version&#x27;
+            }
+        }
+    }
+}</code></pre>
+<h2 id="maven-tool-example">Maven Tool Example</h2>
+<p>Tools UI configuration:</p>
+<pre><code class="language-text">Manage Jenkins -&gt; Tools -&gt; Maven installations
+
+Name: Maven-3.9
+MAVEN_HOME: /opt/maven</code></pre>
+<p>Pipeline example:</p>
+<pre><code class="language-groovy">pipeline {
+    agent any
+
+    tools {
+        maven &#x27;Maven-3.9&#x27;
+    }
+
+    stages {
+        stage(&#x27;Build&#x27;) {
+            steps {
+                sh &#x27;mvn -version&#x27;
+                sh &#x27;mvn clean package&#x27;
+            }
+        }
+    }
+}</code></pre>
+<h2 id="important-point-for-agents">Important Point For Agents</h2>
+<p>The tool must be available on the machine where the job runs.</p>
+<p>If the job runs on an agent, the tool must exist on that agent.</p>
+<p>A tool path that exists only on the Jenkins controller will not help an agent job.</p>
+<p>Example:</p>
+<pre><code class="language-text">Controller has Maven: /opt/maven
+Agent does not have Maven: /opt/maven</code></pre>
+<p>If the build runs on the agent, Maven will fail unless the agent also has Maven or Jenkins installs it there.</p>
+<h2 id="simple-flow">Simple Flow</h2>
+<pre><code class="language-text">Install plugin if required
+        |
+        v
+Tool section appears in Manage Jenkins -&gt; Tools
+        |
+        v
+Configure tool name and path/version
+        |
+        v
+Use that tool in freestyle job or Jenkinsfile</code></pre>
+<h2 id="short-summary">Short Summary</h2>
+<p>Tools UI means Jenkins tool path and version configuration area.</p>
+<p>If the executable location is not configured:</p>
+<ul>
+<li>Jenkins checks system <code>PATH</code>.</li>
+<li>The job works if the tool is already available in <code>PATH</code>.</li>
+<li>The job fails if the tool is not available in <code>PATH</code>.</li>
+</ul></section>
+<section class="chapter"><h1 class="file-title">roboshop-JenkinsFile.md</h1>
+<h1 id="roboshop-jenkinsfile-example">Roboshop Jenkinsfile Example</h1>
+<p>Jenkins is an open-source automation server that we use to implement CI/CD pipelines. The Jenkins controller manages configuration, triggers, credentials, build queues, agents and build history. Agents perform the actual build, test and deployment operations. A node is a machine in the Jenkins environment, while an executor is an execution slot on that node. When a build receives an available executor, Jenkins creates or uses a workspace where it checks out and processes the application code. A job is the pipeline definition, a build is one execution of that job, stages are logical pipeline sections, and steps are the individual commands. We use parameters to accept build-time input, environment variables to pass values between pipeline operations, artifacts to preserve build outputs, and plugins to integrate Jenkins with tools such as Git, Maven, Docker, SonarQube and Kubernetes. Jenkins configuration and persistent controller data are stored under <code>$JENKINS_HOME</code>.</p>
+<h2 id="important-jenkins-terms">Important Jenkins Terms</h2>
+<table>
+<thead><tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Job</td>
+<td>Pipeline definition, such as <code>roboshop-pipeline</code></td>
+</tr>
+<tr>
+<td>Build</td>
+<td>One execution of a job, such as <code>Build #48</code></td>
+</tr>
+<tr>
+<td>Agent</td>
+<td>Machine that performs the build work</td>
+</tr>
+<tr>
+<td>Node</td>
+<td>Machine inside the Jenkins environment</td>
+</tr>
+<tr>
+<td>Executor</td>
+<td>Execution slot on a node</td>
+</tr>
+<tr>
+<td>Workspace</td>
+<td>Directory where Jenkins checks out and processes application code</td>
+</tr>
+<tr>
+<td>Stage</td>
+<td>Logical section of the pipeline</td>
+</tr>
+<tr>
+<td>Step</td>
+<td>Individual command inside a stage</td>
+</tr>
+<tr>
+<td>Artifact</td>
+<td>Important build output preserved after execution</td>
+</tr>
+</tbody></table>
+<h2 id="correct-jenkinsfile">Correct Jenkinsfile</h2>
+<pre><code class="language-groovy">pipeline {
+    agent {
+        label &#x27;AGENT-1&#x27;
+    }
+
+    tools {
+        jdk &#x27;JDK-17&#x27;
+        maven &#x27;Maven-3.9&#x27;
+    }
+
+    environment {
+        APP_NAME = &#x27;roboshop&#x27;
+        ECR_REGISTRY = &#x27;704887592073.dkr.ecr.us-east-1.amazonaws.com&#x27;
+    }
+
+    parameters {
+        choice(
+            name: &#x27;ENVIRONMENT&#x27;,
+            choices: [&#x27;dev&#x27;, &#x27;prod&#x27;, &#x27;test&#x27;],
+            description: &#x27;Select environment&#x27;
+        )
+
+        string(
+            name: &#x27;IMAGE_TAG&#x27;,
+            defaultValue: &#x27;&#x27;,
+            description: &#x27;Leave empty to use the Jenkins build number&#x27;
+        )
+    }
+
+    stages {
+        stage(&#x27;Checkout&#x27;) {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage(&#x27;Build&#x27;) {
+            steps {
+                sh &#x27;mvn clean package&#x27;
+            }
+        }
+
+        stage(&#x27;Test&#x27;) {
+            steps {
+                sh &#x27;mvn test&#x27;
+            }
+        }
+
+        stage(&#x27;Docker Build&#x27;) {
+            steps {
+                script {
+                    env.VERSION = params.IMAGE_TAG?.trim() ? params.IMAGE_TAG.trim() : env.BUILD_NUMBER
+                    env.IMAGE_REPOSITORY = &quot;${env.ECR_REGISTRY}/${params.ENVIRONMENT}/${env.APP_NAME}&quot;
+                    env.IMAGE_FULL_NAME = &quot;${env.IMAGE_REPOSITORY}:${env.VERSION}&quot;
+                }
+
+                sh &quot;docker build -t ${env.IMAGE_FULL_NAME} .&quot;
+            }
+        }
+
+        stage(&#x27;Archive&#x27;) {
+            steps {
+                archiveArtifacts(
+                    artifacts: &#x27;target/*.jar&#x27;,
+                    fingerprint: true
+                )
+            }
+        }
+
+        stage(&#x27;Deploy&#x27;) {
+            steps {
+                echo &quot;&quot;&quot;
+                    Deploying ${env.APP_NAME}:${env.VERSION}
+                    Environment: ${params.ENVIRONMENT}
+                    Jenkins Build number: ${env.BUILD_NUMBER}
+                &quot;&quot;&quot;
+
+                sh &quot;&quot;&quot;
+                    helm upgrade --install ${env.APP_NAME} ./helm \
+                      --namespace ${params.ENVIRONMENT} \
+                      --set image.repository=${env.IMAGE_REPOSITORY} \
+                      --set image.tag=${env.VERSION}
+                &quot;&quot;&quot;
+            }
+        }
+    }
+}</code></pre>
+<h2 id="what-this-pipeline-does">What This Pipeline Does</h2>
+<table>
+<thead><tr>
+<th>Stage</th>
+<th>Purpose</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>Checkout</code></td>
+<td>Uses Jenkins UI SCM configuration and checks out code with <code>checkout scm</code></td>
+</tr>
+<tr>
+<td><code>Build</code></td>
+<td>Runs Maven package command</td>
+</tr>
+<tr>
+<td><code>Test</code></td>
+<td>Runs Maven test command</td>
+</tr>
+<tr>
+<td><code>Docker Build</code></td>
+<td>Builds Docker image and chooses image tag</td>
+</tr>
+<tr>
+<td><code>Archive</code></td>
+<td>Saves generated JAR files as Jenkins artifacts</td>
+</tr>
+<tr>
+<td><code>Deploy</code></td>
+<td>Deploys the application using Helm</td>
+</tr>
+</tbody></table>
+<h2 id="parameters">Parameters</h2>
+<table>
+<thead><tr>
+<th>Parameter</th>
+<th>Example</th>
+<th>Purpose</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>ENVIRONMENT</code></td>
+<td><code>dev</code></td>
+<td>Selects deployment environment</td>
+</tr>
+<tr>
+<td><code>IMAGE_TAG</code></td>
+<td><code>v1.0.0</code></td>
+<td>Optional image tag</td>
+</tr>
+</tbody></table>
+<p>Access parameters using:</p>
+<pre><code class="language-groovy">params.ENVIRONMENT
+params.IMAGE_TAG</code></pre>
+<h2 id="environment-variables">Environment Variables</h2>
+<table>
+<thead><tr>
+<th>Variable</th>
+<th>Purpose</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>APP_NAME</code></td>
+<td>Application name</td>
+</tr>
+<tr>
+<td><code>ECR_REGISTRY</code></td>
+<td>ECR registry URL</td>
+</tr>
+<tr>
+<td><code>BUILD_NUMBER</code></td>
+<td>Jenkins build number</td>
+</tr>
+<tr>
+<td><code>VERSION</code></td>
+<td>Final image version</td>
+</tr>
+<tr>
+<td><code>IMAGE_REPOSITORY</code></td>
+<td>Full Docker image repository without tag</td>
+</tr>
+<tr>
+<td><code>IMAGE_FULL_NAME</code></td>
+<td>Full Docker image name with tag</td>
+</tr>
+</tbody></table>
+<p>Access environment variables using:</p>
+<pre><code class="language-groovy">env.APP_NAME
+env.BUILD_NUMBER
+env.VERSION</code></pre>
+<h2 id="jenkins-tools-and-install-automatically">Jenkins Tools And Install Automatically</h2>
+<p>Jenkins tools are configured in:</p>
+<pre><code class="language-text">Manage Jenkins → Tools</code></pre>
+<p>Example tool configuration:</p>
+<table>
+<thead><tr>
+<th>Tool</th>
+<th>Jenkins tool name</th>
+<th>Install automatically</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>JDK</td>
+<td><code>JDK-17</code></td>
+<td>Enabled</td>
+</tr>
+<tr>
+<td>Maven</td>
+<td><code>Maven-3.9</code></td>
+<td>Enabled</td>
+</tr>
+</tbody></table>
+<p>Then use the same names in the Jenkinsfile:</p>
+<pre><code class="language-groovy">tools {
+    jdk &#x27;JDK-17&#x27;
+    maven &#x27;Maven-3.9&#x27;
+}</code></pre>
+<p>Because the job runs on <code>AGENT-1</code>, Jenkins makes these tools available on <code>AGENT-1</code>.</p>
+<p>This works well for tools like:</p>
+<ul>
+<li>JDK</li>
+<li>Maven</li>
+<li>Gradle</li>
+<li>NodeJS, if the NodeJS plugin is installed</li>
+</ul>
+<h2 id="important-docker-note">Important Docker Note</h2>
+<p>For Docker commands, the agent still needs Docker available.</p>
+<p>Your error:</p>
+<pre><code class="language-text">docker: command not found</code></pre>
+<p>means the <code>docker</code> command is missing on <code>AGENT-1</code>.</p>
+<p>Even if Jenkins stores credentials correctly, this command still needs Docker installed:</p>
+<pre><code class="language-bash">docker login -u &quot;$DOCKER_USER&quot; --password-stdin</code></pre>
+<p>In real production Jenkins agents, Docker is usually handled by one of these methods:</p>
+<ul>
+<li>install Docker CLI and Docker engine on the agent machine</li>
+<li>use an agent image that already contains Docker CLI</li>
+<li>use a Kubernetes agent pod with the required tools inside the container</li>
+</ul>
+<p>Do not depend only on Jenkins credentials or plugins to provide the Docker command.</p>
+<h2 id="image-tag-logic">Image Tag Logic</h2>
+<pre><code class="language-groovy">env.VERSION = params.IMAGE_TAG?.trim() ? params.IMAGE_TAG.trim() : env.BUILD_NUMBER</code></pre>
+<p>Meaning:</p>
+<ul>
+<li>If <code>IMAGE_TAG</code> has a value, Jenkins uses that value.</li>
+<li>If <code>IMAGE_TAG</code> is empty, Jenkins uses <code>BUILD_NUMBER</code>.</li>
+</ul>
+<p>Example:</p>
+<table>
+<thead><tr>
+<th><code>IMAGE_TAG</code> input</th>
+<th>Final <code>VERSION</code></th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>v1.0.0</code></td>
+<td><code>v1.0.0</code></td>
+</tr>
+<tr>
+<td>empty</td>
+<td>Jenkins build number, such as <code>48</code></td>
+</tr>
+</tbody></table>
+<h2 id="important-corrections">Important Corrections</h2>
+<table>
+<thead><tr>
+<th>Wrong</th>
+<th>Correct</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code>environement</code></td>
+<td><code>environment</code></td>
+</tr>
+<tr>
+<td><code>APP_NAME = roboshop</code></td>
+<td><code>APP_NAME = &#x27;roboshop&#x27;</code></td>
+</tr>
+<tr>
+<td><code>archieveArtifacts</code></td>
+<td><code>archiveArtifacts</code></td>
+</tr>
+<tr>
+<td><code>REGISTRY</code></td>
+<td><code>ECR_REGISTRY</code></td>
+</tr>
+<tr>
+<td><code>VERSION</code></td>
+<td><code>env.VERSION</code></td>
+</tr>
+<tr>
+<td><code>docker build -t image</code></td>
+<td><code>docker build -t image .</code></td>
+</tr>
+<tr>
+<td>expecting credentials to install Docker</td>
+<td>install Docker on the agent or use an agent image with Docker</td>
+</tr>
+</tbody></table>
+<h2 id="easy-sentence-to-remember">Easy Sentence To Remember</h2>
+<p>Parameters are values selected before the build starts.</p>
+<p>Environment variables are values used while the build is running.</p>
+<p>Artifacts are build outputs saved after the build finishes.</p></section>
+</body>
+</html>
